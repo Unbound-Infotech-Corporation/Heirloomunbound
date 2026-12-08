@@ -240,16 +240,31 @@ async def classify_turn(text: str, *, ask: Optional[AskModel] = None) -> TurnCla
         return TurnClass(True, "fail-closed", ms=ms, error=str(exc)[:200])
 
 
+_ABBREV_END = re.compile(
+    r"(?:\b(?:St|Mt|Ft|Mr|Mrs|Ms|Dr|Jr|Sr|Rev|Gen|Col|Capt|Lt|Sgt|Prof|Ave|Blvd|Rd|No|vs|etc|approx|Co|Inc|Bros)\.|\b[A-Z]\.)$"
+)
+
+
 def split_sentences(text: str) -> list[str]:
     rows: list[str] = []
     for block in re.split(r"\n+", (text or "").strip()):
         block = block.strip()
         if not block:
             continue
+        held = ""
         for part in re.split(r"(?<=[.!?])[\"')\]]?\s+(?=[\"'(\[]?[A-Z0-9])", block):
             part = part.strip()
-            if part:
-                rows.append(part)
+            if not part:
+                continue
+            part = f"{held} {part}" if held else part
+            # "a nurse at St. Mary's" is one sentence; checking "Mary's." alone drops the claim's subject.
+            if _ABBREV_END.search(part):
+                held = part
+                continue
+            held = ""
+            rows.append(part)
+        if held:
+            rows.append(held)
     return rows
 
 
@@ -739,6 +754,10 @@ class TwinGuard:
             if made:
                 return made
         await self._load_cards()
+        if getattr(self, "tool_names", None):
+            # The owner asked for a tool (calendar, mail, weather...). Not a life question.
+            self.meta = {"personal": False, "classifier": "tools"}
+            return None
         turn = await classify_turn(self.text, ask=self.ask)
         self.meta = {"personal": turn.personal, "classifier": turn.source, "classifier_ms": turn.ms}
         if not turn.personal:
@@ -760,11 +779,14 @@ class TwinGuard:
             "meta": {"grounded": bool(cited), "grounding": self.meta},
         }
 
-    async def check(self, raw: str) -> tuple[str, list[dict]]:
+    async def check(self, raw: str, evidence: Optional[list[str]] = None) -> tuple[str, list[dict]]:
+        """``evidence`` is what a tool returned this turn; repeating it is not an invented claim."""
         from memory_cards import citations_that_ground
 
         draft = strip_false_promises(raw or "") or (raw or "")
-        verdict = await verify_reply(draft, cards=self.cards, owner_messages=self.owner_messages, ask=self.ask)
+        verdict = await verify_reply(
+            draft, cards=self.cards, owner_messages=self.owner_messages + list(evidence or []), ask=self.ask
+        )
         self.meta.update({"verify": verdict.source, "removed": len(verdict.removed), "verify_ms": verdict.ms})
         final = verdict.text or self.no_memory()
         return final, citations_that_ground(final, self.cards)

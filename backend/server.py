@@ -61,6 +61,8 @@ from routers import (
     lab,
     letters,
     live,
+    life_story,
+    local_skills,
     memory,
     memory_loop,
     music,
@@ -268,6 +270,8 @@ api_router.include_router(owner_style.router)
 api_router.include_router(assignments.router)
 api_router.include_router(approvals.router)
 api_router.include_router(connectors.router)
+api_router.include_router(local_skills.router)
+api_router.include_router(life_story.router)
 api_router.include_router(vr_setup.router)
 api_router.include_router(rooms.router)
 api_router.include_router(phone.router)
@@ -361,3 +365,9 @@ async def shutdown_db_client():
         task.cancel()
     from deps import client
     client.close()
+
+
+# Windows local box: no Caddy, so the API serves the web app (HEIRLOOM_WEB_DIR). Registered last.
+from local_web import attach_web  # noqa: E402
+
+attach_web(app)
