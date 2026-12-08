@@ -21,6 +21,12 @@ from memorial_mode import POSTHUMOUS, memorial_is_posthumous
 from observer_privacy import redact_stored_text, screen_is_sensitive
 from owner_pairing import is_owner_audience
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+TURN_FAILED_REPLY = "I couldn't answer that just now. Try again in a moment."
+
 PTT_WINDOW_S = 8.0
 PROACTIVE_GAP_S = 600.0
 PROACTIVE_HOUR_CAP = 3
@@ -616,7 +622,11 @@ async def advance_state(
     answered_now = False
     if inbox and str(inbox.get("id") or "") != str(current.get("answered_id") or ""):
         utterance = str(inbox.get("text") or "").strip()
-        result = await _speak_through_twin(turn, utterance, extra_system_for(current, gate))
+        try:
+            result = await _speak_through_twin(turn, utterance, extra_system_for(current, gate))
+        except Exception as exc:  # noqa: BLE001 - one failed turn must not wedge the inbox
+            logger.warning("assist live turn failed: %s", type(exc).__name__)
+            result = {"reply": TURN_FAILED_REPLY, "crisis": False, "backend": "local_unavailable"}
         current["answered_id"] = str(inbox.get("id") or "")
         current["inbox"] = None
         answered_now = True
@@ -638,7 +648,11 @@ async def advance_state(
             "One short aside about the room, only if it is worth interrupting. "
             "If it is not, answer with exactly …"
         )
-        result = await _speak_through_twin(turn, prompt, extra_system_for(current, gate))
+        try:
+            result = await _speak_through_twin(turn, prompt, extra_system_for(current, gate))
+        except Exception as exc:  # noqa: BLE001 - a failed aside stays silent
+            logger.warning("assist live aside failed: %s", type(exc).__name__)
+            result = {"reply": "", "crisis": False}
         current["proactive_due"] = False
         current["last_proactive_at"] = float(now)
         times = [float(item) for item in current.get("proactive_times") or [] if now - float(item) < 3600]

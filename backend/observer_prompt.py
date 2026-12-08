@@ -8,6 +8,12 @@ from observer_store import HIGH_CONFIDENCE, ObserverStore, observer_dir, observe
 
 WATCHED_SOURCE = "from what I've watched"
 
+# The prompt carries a short, relevant slice of watched notes, never the whole store.
+# Thousands of pending notes once made a 1.3 MB system prompt that timed out every turn.
+OBSERVER_PROMPT_NOTES = 24
+OBSERVER_NOTE_CHARS = 280
+OBSERVER_BLOCK_CHARS = 6000
+
 
 @dataclass(frozen=True)
 class ObserverAttach:
@@ -41,12 +47,47 @@ def observer_prompt_block(notes: list[dict]) -> str:
         f"\"{WATCHED_SOURCE}\". If neither the filed passages nor this section answer, "
         "say you don't remember. Never present a watched inference as something they filed.):"
     ]
+    used = len(lines[0])
     for note in notes:
         kind = note.get("kind") or "note"
         confidence = float(note.get("confidence") or 0)
         status = note.get("status") or "pending"
-        lines.append(f"- ({kind}, {status}, confidence {confidence:.2f}) {note.get('text') or ''}")
+        text = " ".join(str(note.get("text") or "").split())
+        if len(text) > OBSERVER_NOTE_CHARS:
+            text = text[: OBSERVER_NOTE_CHARS - 1].rstrip() + "\u2026"
+        line = f"- ({kind}, {status}, confidence {confidence:.2f}) {text}"
+        if used + len(line) + 1 > OBSERVER_BLOCK_CHARS:
+            break
+        lines.append(line)
+        used += len(line) + 1
     return "\n".join(lines)
+
+
+def select_for_prompt(notes: list[dict], query: str, limit: int = OBSERVER_PROMPT_NOTES) -> list[dict]:
+    """Most relevant notes first, then accepted, confidence, and recency. Near-duplicates drop."""
+    if len(notes) <= limit:
+        return list(notes)
+    query_tokens = set(tokenize(query or ""))
+
+    def rank(item: tuple[int, dict]) -> tuple:
+        index, note = item
+        tokens = set(note.get("tokens") or tokenize(str(note.get("text") or "")))
+        overlap = len(query_tokens & tokens) if query_tokens else 0
+        score = jaccard(query_tokens, tokens) if query_tokens and tokens else 0.0
+        accepted = str(note.get("status") or "").strip().lower() == "accepted"
+        return (overlap >= 2 or score >= 0.34, accepted, score, float(note.get("confidence") or 0), str(note.get("created_at") or ""), index)
+
+    picked: list[dict] = []
+    seen: set[str] = set()
+    for _, note in sorted(enumerate(notes), key=rank, reverse=True):
+        key = " ".join(str(note.get("text") or "").lower().split())[:120]
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        picked.append(note)
+        if len(picked) >= limit:
+            break
+    return picked
 
 
 def apply_source_label(citation: str, relied: bool) -> str:
@@ -102,6 +143,7 @@ def attach_observer_context(
         except OSError:
             notes = []
     notes = notes_for_prompt(notes, audience=audience, heir_surface=heir_surface)
+    notes = select_for_prompt(notes, query)
     block = observer_prompt_block(notes)
     relied = bool(block) and relies_on_watched(query, notes)
     return ObserverAttach(block, apply_source_label(citation, relied), relied)
