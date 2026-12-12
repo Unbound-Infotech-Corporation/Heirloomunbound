@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Media.Imaging;
 using Heirloom.BoxCore;
 
@@ -300,8 +301,8 @@ public partial class CloneAssistantWindow : Window
         if (card.Status == "pending" && card.Id.Length > 0)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-            var yes = new Button { Content = card.Explicit ? "Delete" : "Approve", Padding = new Thickness(12, 4), Margin = new Thickness(0, 0, 8, 0) };
-            var no = new Button { Content = "Not now", Padding = new Thickness(12, 4) };
+            var yes = new Button { Content = card.Explicit ? "Delete" : "Approve", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+            var no = new Button { Content = "Not now", Padding = new Thickness(12, 4, 12, 4) };
             yes.Click += async (_, _) => await DecideAsync(card.Id, "approve", yes, no);
             no.Click += async (_, _) => await DecideAsync(card.Id, "deny", yes, no);
             row.Children.Add(yes);

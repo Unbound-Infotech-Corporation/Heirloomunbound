@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,9 +21,9 @@ public partial class CloneEditorWindow : Window
         Tier.ItemsSource = new[] { "auto", "xl", "large", "medium", "small", "compact", "cpu" };
         Voice.SelectedIndex = 1;
         Tier.SelectedIndex = 0;
-        IconGilded.Content = IconImage("gilded-bust") ?? "Gilded";
-        IconBronze.Content = IconImage("bronze-mask") ?? "Bronze";
-        IconEcho.Content = IconImage("twin-echo") ?? "Echo";
+        IconGilded.Content = (object?)IconImage("gilded-bust") ?? "Gilded";
+        IconBronze.Content = (object?)IconImage("bronze-mask") ?? "Bronze";
+        IconEcho.Content = (object?)IconImage("twin-echo") ?? "Echo";
         _skills = Checks(Skills, ("calendar", "Calendar"), ("email", "Email"), ("files", "Files"), ("notes", "Notes"), ("reminders", "Reminders"), ("web", "Web"), ("archive", "Vault"));
         _phase = Checks(Phase2, ("pc_actions", "This PC"), ("browser", "Browser"), ("planner", "Planner"), ("routines", "Routines"), ("handoff", "Handoff"), ("image", "Images"), ("documents", "Documents"));
         if (!string.IsNullOrWhiteSpace(existingJson))
