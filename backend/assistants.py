@@ -98,6 +98,24 @@ MENTION_RE = re.compile(r"^@([A-Za-z0-9][\w-]{0,47})\b[:,]?\s*", re.UNICODE)
 
 DEFAULT_ASSISTANTS: tuple[dict[str, Any], ...] = (
     {
+        "slug": "twin",
+        "name": "Twin",
+        "role": "The person. First person, from approved memories only.",
+        "instructions": "",
+        "icon": "gilded-bust",
+        "voice": "owner",
+        "model_tier": "auto",
+        "skills": [],
+        "memory_scope": "twin",
+        "is_default": True,
+        "tools_allowlist": ["search_archive", "list_recent_memories", "set_reminder"],
+        "abilities": [],
+        "autonomy": "ask",
+        "enabled": True,
+        "speak_as": "twin",
+        "phase2": {},
+    },
+    {
         "slug": "research",
         "name": "Research",
         "role": "Look things up. Web, weather, and public pages — never invent biography.",
@@ -167,7 +185,7 @@ DEFAULT_ASSISTANTS: tuple[dict[str, Any], ...] = (
 
 # Built-ins added after a vault already has clones. Research/PC stay opt-in
 # so deleting one is not undone on the next list.
-BACKFILL_SLUGS = frozenset({"caretaker"})
+BACKFILL_SLUGS = frozenset({"caretaker", "twin"})
 
 
 def missing_backfill(slugs: set[str] | list[str]) -> list[dict]:
@@ -269,6 +287,8 @@ def speak_as_for_tools(
     req = (requested or "").strip().lower()
     if req == "assist":
         return "assist"
+    if req == "twin":
+        return "twin"
     return "specialist"
 
 
@@ -320,6 +340,10 @@ def filter_tools_for_specialist(enabled_tools: set[str], assistant: Optional[dic
 
 
 def specialist_prompt_block(assistant: dict, owner_name: str) -> str:
+    if (assistant.get("speak_as") or "").strip().lower() == "twin" or assistant.get("is_default"):
+        from clone_assistant import twin_prompt
+
+        return twin_prompt(assistant, owner_name)
     who = owner_name or "the owner"
     name = (assistant.get("name") or "Clone").strip()[:60]
     role = (assistant.get("role") or "").strip()[:400]
@@ -437,7 +461,9 @@ def public_assistant(doc: dict) -> dict:
     else:
         out["abilities"] = clean_abilities(out.get("abilities"))
     out["autonomy"] = clean_autonomy(out.get("autonomy"))
-    return out
+    from clone_assistant import attach_profile
+
+    return attach_profile(out)
 
 
 def public_clone(doc: dict) -> dict:
