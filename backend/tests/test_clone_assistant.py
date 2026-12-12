@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -241,29 +243,35 @@ def test_default_icon_and_twin_prompt():
 
 
 def test_approval_gate_refuses_sends_deletes_and_shells():
+    root = Path(tempfile.mkdtemp(prefix="heirloom-clone-"))
+    outside_root = Path(tempfile.mkdtemp(prefix="heirloom-clone-out-"))
     clone = {
         "skills": ["email", "calendar", "files"],
         "phase2": _phase(pc_actions=True, documents=True),
-        "documents_folder": "/vault/docs",
+        "documents_folder": str(root),
     }
     assert gate_tool("email_search", {"query": "karen"}, clone)["disposition"] == "run"
     draft = gate_tool("email_draft", {"body": "Hello"}, clone)
     assert draft["disposition"] == "approve"
     assert "sent" in draft["reason"].lower() or "draft" in draft["reason"].lower()
     assert gate_tool("email_send", {"body": "Hello"}, clone)["disposition"] == "refuse"
-    delete = gate_tool("host_delete_file", {"path": "/vault/docs/taxes.pdf"}, clone)
+    delete = gate_tool("host_delete_file", {"path": str(root / "taxes.pdf")}, clone)
     assert delete["disposition"] == "approve"
     assert delete.get("explicit") is True
     assert gate_tool("host_run_command", {"command": "rm -rf /"}, clone)["disposition"] == "refuse"
     assert gate_tool("host_run_command", {"command": "whoami"}, clone)["disposition"] == "approve"
     assert command_launch("whoami && del") is None
-    assert validate_host("host_move_file", {"source": "/vault/docs/a.txt", "dest": "/etc/passwd"}, roots=["/vault/docs"])
+    assert validate_host(
+        "host_move_file",
+        {"source": str(root / "a.txt"), "dest": str(outside_root / "passwd")},
+        roots=[str(root)],
+    )
     assert validate_host(
         "host_write_document",
         {"name": "../secret.md", "text": "hi", "format": "md"},
-        roots=["/vault/docs"],
+        roots=[str(root)],
     ) == ""
-    outside = gate_tool("host_delete_file", {"path": "/etc/passwd"}, clone)
+    outside = gate_tool("host_delete_file", {"path": str(outside_root / "passwd")}, clone)
     assert outside["disposition"] == "refuse"
 
 
