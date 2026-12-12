@@ -82,6 +82,12 @@ public sealed class CompanionStore
         set => Patch(new Dictionary<string, object?> { [SettingsPatch.CompanionLiveOnTop] = value });
     }
 
+    public bool CloneSpeak
+    {
+        get => SettingsPatch.ReadBool(SettingsPath, "companion_clone_speak", true);
+        set => Patch(new Dictionary<string, object?> { ["companion_clone_speak"] = value });
+    }
+
     public void SaveTrust(string url, string pin, string? pem)
     {
         Patch(new Dictionary<string, object?>

@@ -18,8 +18,10 @@ internal sealed class TrayController : IDisposable
     private readonly ScreenPump _screen;
     private readonly CaptionWindow _caption = new();
     private readonly TwinLiveWindow _live;
+    private readonly CloneAssistantWindow _clones;
     private readonly CaptionPlayer _player = new();
     private readonly CompanionHotkey _hotkey = new();
+    private readonly CloneHotkey _cloneHotkey = new();
     private readonly WritingHotkey _writingHotkey = new();
     private AssistLiveView _assist = AssistLiveView.Empty;
     private string _shownCaptionId = "";
@@ -46,6 +48,7 @@ internal sealed class TrayController : IDisposable
         _audio = new AudioPump(_store, _log, _wake);
         _screen = new ScreenPump(_store, _log, _wake);
         _live = new TwinLiveWindow(_store);
+        _clones = new CloneAssistantWindow(_store);
         _live.ConfirmRequested += id => _ = ConfirmAsync(id);
         _live.DeclineRequested += id => _ = DeclineAsync(id);
         _live.TypedRequested += text => _ = SendTypedAsync(text);
@@ -59,6 +62,8 @@ internal sealed class TrayController : IDisposable
         ApplyAutostart(_store.Autostart);
         _hotkey.Pressed += () => _ = ArmPushToTalkAsync();
         _hotkey.Attach();
+        _cloneHotkey.Pressed += () => _clones.Reveal();
+        _cloneHotkey.Attach();
         _writingHotkey.Pressed += ShowWritingCard;
         _writingHotkey.Attach();
         _icon.ToolTipText = "Heirloom Twin Box";
@@ -334,6 +339,9 @@ internal sealed class TrayController : IDisposable
             menu.Items.Add(signOut);
         }
 
+        var clones = new MenuItem { Header = "Clone Assistant" };
+        clones.Click += (_, _) => _clones.Reveal();
+        menu.Items.Add(clones);
         var live = new MenuItem { Header = "Twin Live" };
         live.Click += (_, _) => _live.Reveal();
         menu.Items.Add(live);
@@ -717,8 +725,10 @@ internal sealed class TrayController : IDisposable
         _signals?.Dispose();
         _stop.Cancel();
         _hotkey.Dispose();
+        _cloneHotkey.Dispose();
         _writingHotkey.Dispose();
         _player.Dispose();
+        _clones.Shutdown();
         _live.Shutdown();
         _caption.Close();
         _audio.Dispose();

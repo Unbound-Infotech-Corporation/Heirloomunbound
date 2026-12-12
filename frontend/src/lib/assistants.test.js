@@ -4,6 +4,7 @@ import {
   cloneIdOf,
   handoffChip,
   handoffReason,
+  iconOf,
   isPcSpecialist,
   matchAssistant,
   parseAssistantMention,
@@ -46,6 +47,14 @@ describe("Twin clones", () => {
     expect(opts[0].name).toBe("Twin");
     expect(opts[0].clone_id).toBeNull();
     expect(opts.map((o) => o.slug)).toEqual(["twin", "research", "pc"]);
+    expect(iconOf({})).toBe("gilded-bust");
+    expect(iconOf({ icon: "bronze-mask" })).toBe("bronze-mask");
+    const stored = speakerOptions([
+      { clone_id: "cln_twin", name: "Twin", slug: "twin", is_default: true, enabled: true },
+      ...CLONES,
+    ]);
+    expect(stored[0].clone_id).toBe("cln_twin");
+    expect(stored.filter((row) => row.slug === "twin")).toHaveLength(1);
   });
 
   test("@mention parse and match", () => {

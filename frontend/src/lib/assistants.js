@@ -51,12 +51,29 @@ export function matchAssistant(clones, { assistantId, cloneId, mention } = {}) {
   );
 }
 
+export const DEFAULT_CLONE_ICON = "gilded-bust";
+
+export function iconOf(clone) {
+  const id = String(clone?.icon || "").trim().toLowerCase();
+  if (id === "gilded-bust" || id === "bronze-mask" || id === "twin-echo") return id;
+  if (id.startsWith("upload:")) return id;
+  return DEFAULT_CLONE_ICON;
+}
+
 export function speakerOptions(clones) {
   const enabled = (clones || []).filter((a) => a && a.enabled !== false);
-  return [
-    { clone_id: null, assistant_id: null, name: "Twin", slug: "twin", speak_as: "twin", role: TWIN_SPEAKER.role },
-    ...enabled,
-  ];
+  const stored = enabled.find((a) => a.is_default);
+  const rest = enabled.filter((a) => a !== stored);
+  const head = stored || {
+    clone_id: null,
+    assistant_id: null,
+    name: "Twin",
+    slug: "twin",
+    speak_as: "twin",
+    role: TWIN_SPEAKER.role,
+    icon: DEFAULT_CLONE_ICON,
+  };
+  return [head, ...rest];
 }
 
 export function speakerLabel(message, clones) {

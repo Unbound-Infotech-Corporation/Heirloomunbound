@@ -1,0 +1,42 @@
+<Window
+    x:Class="Heirloom.Companion.CloneEditorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="New clone"
+    Width="420"
+    Height="640"
+    WindowStartupLocation="CenterOwner"
+    ResizeMode="NoResize"
+    Background="#FF121110"
+    Foreground="#FFF2EFE9">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="16">
+            <TextBlock Text="New clone" FontSize="18" Foreground="#FFD4A373" Margin="0,0,0,12" />
+            <TextBlock Text="Name" Foreground="#FFA8A096" />
+            <TextBox x:Name="NameBox" Margin="0,4,0,10" Padding="8,6" Background="#FF1C1A18" Foreground="#FFF2EFE9" BorderBrush="#FF36322E" />
+            <TextBlock Text="Icon" Foreground="#FFA8A096" />
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,10">
+                <RadioButton x:Name="IconGilded" GroupName="icon" Margin="0,0,12,0" IsChecked="True" />
+                <RadioButton x:Name="IconBronze" GroupName="icon" Margin="0,0,12,0" />
+                <RadioButton x:Name="IconEcho" GroupName="icon" />
+            </StackPanel>
+            <TextBlock Text="Persona" Foreground="#FFA8A096" />
+            <TextBox x:Name="Instructions" AcceptsReturn="True" MinHeight="72" TextWrapping="Wrap" Margin="0,4,0,10"
+                     Padding="8,6" Background="#FF1C1A18" Foreground="#FFF2EFE9" BorderBrush="#FF36322E" />
+            <TextBlock Text="Voice" Foreground="#FFA8A096" />
+            <ComboBox x:Name="Voice" Margin="0,4,0,10" SelectedIndex="1" />
+            <TextBlock Text="Model" Foreground="#FFA8A096" />
+            <ComboBox x:Name="Tier" Margin="0,4,0,10" SelectedIndex="0" />
+            <TextBlock Text="Skills" Foreground="#FFA8A096" Margin="0,0,0,4" />
+            <WrapPanel x:Name="Skills" Margin="0,0,0,10" />
+            <TextBlock Text="More, still off until you turn it on" Foreground="#FFA8A096" Margin="0,0,0,4" />
+            <WrapPanel x:Name="Phase2" Margin="0,0,0,10" />
+            <TextBlock Text="Folder for documents and files" Foreground="#FFA8A096" />
+            <TextBox x:Name="Folder" Margin="0,4,0,14" Padding="8,6" Background="#FF1C1A18" Foreground="#FFF2EFE9" BorderBrush="#FF36322E" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel" Margin="0,0,8,0" Padding="14,6" IsCancel="True" />
+                <Button Content="Save" Padding="14,6" IsDefault="True" Click="OnSave" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

@@ -543,5 +543,68 @@ public static class BoxClient
         return new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
     }
 
+    public static async Task<BoxExchange> ExchangeAsync(
+        string baseUrl,
+        string? pin,
+        string? caPem,
+        string sessionToken,
+        string path,
+        string? json,
+        HttpMethod? method = null,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionToken))
+        {
+            return new BoxExchange(0, null, null);
+        }
+
+        using var http = Create(baseUrl, pin, caPem, timeout ?? TimeSpan.FromSeconds(30));
+        using var request = new HttpRequestMessage(method ?? HttpMethod.Post, Api(baseUrl, path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionToken.Trim());
+        if (json is not null)
+        {
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
+
+        using var response = await SendObservedAsync(http, request, cancellationToken).ConfigureAwait(false);
+        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var media = response.Content.Headers.ContentType?.MediaType ?? "";
+        if (media.StartsWith("audio", StringComparison.OrdinalIgnoreCase) ||
+            media.StartsWith("image", StringComparison.OrdinalIgnoreCase))
+        {
+            return new BoxExchange((int)response.StatusCode, null, bytes);
+        }
+
+        return new BoxExchange((int)response.StatusCode, Encoding.UTF8.GetString(bytes), bytes);
+    }
+
+    public static async Task<BoxExchange> ExchangeBytesAsync(
+        string baseUrl,
+        string? pin,
+        string? caPem,
+        string sessionToken,
+        string path,
+        byte[] body,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionToken) || body.Length == 0)
+        {
+            return new BoxExchange(0, null, null);
+        }
+
+        using var http = Create(baseUrl, pin, caPem, TimeSpan.FromSeconds(60));
+        using var request = new HttpRequestMessage(HttpMethod.Post, Api(baseUrl, path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionToken.Trim());
+        request.Content = new ByteArrayContent(body);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        using var response = await SendObservedAsync(http, request, cancellationToken).ConfigureAwait(false);
+        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        return new BoxExchange((int)response.StatusCode, Encoding.UTF8.GetString(bytes), bytes);
+    }
+
     private static Uri Api(string baseUrl, string path) => new(new Uri(BoxLink.Normalize(baseUrl) + "/"), path.TrimStart('/'));
 }
+
+public readonly record struct BoxExchange(int Status, string? Text, byte[]? Bytes);
