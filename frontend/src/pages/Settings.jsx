@@ -7,6 +7,7 @@ import HowWeWorkFields from "../components/memory/HowWeWorkFields";
 import SafeTopicsFields from "../components/memory/SafeTopicsFields";
 import StandingRoutinesFields from "../components/memory/StandingRoutinesFields";
 import AssistantsPanel from "../components/studio/AssistantsPanel";
+import CloneLearningPanel from "../components/studio/CloneLearningPanel";
 import VrSettingsSection from "../components/studio/VrSettingsSection";
 import { api, API_BASE } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -511,6 +512,8 @@ export default function Settings() {
       </section>
 
       <AssistantsPanel />
+
+      <CloneLearningPanel />
 
       {/* Brand Kit — injected into the twin's system prompt */}
       <section className="surface p-7 mb-6" data-testid="brand-section">

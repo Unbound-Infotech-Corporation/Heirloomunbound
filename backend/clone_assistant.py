@@ -777,8 +777,23 @@ def routine_is_due(routine: dict, now: datetime) -> bool:
     return cadence in {"daily", "weekly", "once"}
 
 
+def _grounding_confidence(question: str, grounding: str) -> float:
+    try:
+        from clone_learning import grounding_confidence
+
+        return grounding_confidence(question, grounding)
+    except Exception:
+        return 0.0
+
+
 def own_memory_block(rows: list[dict]) -> str:
-    lines = [str(row.get("text") or "").strip() for row in rows if str(row.get("text") or "").strip()]
+    lines = []
+    for row in rows:
+        if str(row.get("status") or "active") == "reverted":
+            continue
+        text = str(row.get("text") or "").strip()
+        if text:
+            lines.append(text)
     if not lines:
         return ""
     return "Notes this clone kept:\n" + "\n".join(f"- {line[:240]}" for line in lines[:12])
@@ -790,6 +805,7 @@ def public_message(doc: dict) -> dict:
         "clone_id": doc.get("clone_id"),
         "role": doc.get("role"),
         "text": doc.get("text") or "",
+        "channel": doc.get("channel") or "",
         "tool": doc.get("tool") or "",
         "approval_id": doc.get("approval_id") or "",
         "status": doc.get("status") or "",
@@ -981,7 +997,7 @@ class CloneDesk:
         rows = await self.repo.list_messages(user_id, clone_id)
         return [public_message(row) for row in rows]
 
-    async def turn(self, user_id: str, clone_id: str, text: str, *, depth: int = 0) -> dict:
+    async def turn(self, user_id: str, clone_id: str, text: str, *, depth: int = 0, channel: str = "text") -> dict:
         clone = await self.repo.get_clone(user_id, clone_id)
         if not clone or clone.get("enabled") is False:
             raise LookupError("Clone not found")
@@ -1000,11 +1016,13 @@ class CloneDesk:
                     "needs_approval": True,
                 })
         stamp = _now(self.clock)
+        heard = "mic" if str(channel or "").strip().lower() == "mic" else "text"
         await self.repo.add_message({
             "message_id": new_id("msg"),
             "user_id": user_id,
             "clone_id": clone_id,
             "role": "user",
+            "channel": heard,
             "text": message,
             "created_at": stamp,
         })
@@ -1058,6 +1076,8 @@ class CloneDesk:
             "approvals": [public_approval(card) for card in approvals],
             "host_actions": [row["host_action"] for row in activity if row.get("host_action")],
             "speak": clean_voice(clone.get("voice"), speak_as=str(clone.get("speak_as") or "")) != "off",
+            "grounding_confidence": _grounding_confidence(message, grounding),
+            "channel": heard,
         }
 
     async def decide(self, user_id: str, approval_id: str, decision: str) -> dict:

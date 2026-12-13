@@ -39,6 +39,7 @@ from routers import (
     assignments,
     assistants,
     clone_desk,
+    clone_learning,
     assist_live,
     auth,
     photo_story,
@@ -146,6 +147,19 @@ async def _startup():
             await asyncio.sleep(1800)  # every 30 minutes
 
     app.state.routines_task = asyncio.create_task(_standing_routines_loop())
+
+    async def _clone_learning_loop():
+        # Quiet-hour pass for open knowledge gaps. Same startup scheduler as
+        # standing routines. It does not run a clone routine by itself.
+        from routers.clone_learning import sweep_due
+        while True:
+            try:
+                await sweep_due(db)
+            except Exception as exc:  # noqa: BLE001
+                logging.getLogger("server").warning("clone learning loop error: %s", type(exc).__name__)
+            await asyncio.sleep(900)
+
+    app.state.learning_task = asyncio.create_task(_clone_learning_loop())
 
     async def _preload_local_model():
         # A recreated Ollama needed ~56s before the first 14b token. Warm it
@@ -268,6 +282,7 @@ api_router.include_router(heir_portal.router)
 api_router.include_router(personality.router)
 api_router.include_router(personas.router)
 api_router.include_router(assistants.router)
+api_router.include_router(clone_learning.router)
 api_router.include_router(clone_desk.router)
 api_router.include_router(caretaker.router)
 api_router.include_router(owner_style.router)

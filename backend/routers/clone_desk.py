@@ -132,16 +132,23 @@ def _desk(user: dict) -> CloneDesk:
     async def ground(user_id: str, text: str, clone: dict) -> str:
         from clone_assistant import memory_scope, own_memory_block
 
+        repo = MongoRepo(db)
+        cid = clone.get("clone_id") or ""
+        rows = await repo.list_memories(user_id, cid)
+        learned = own_memory_block([
+            row for row in rows
+            if row.get("kind") in {"learned", "preference"} and row.get("status") != "reverted"
+        ])
         if memory_scope(clone) != "twin":
-            rows = await MongoRepo(db).list_memories(user_id, clone.get("clone_id") or "")
             return own_memory_block(rows)
         try:
             from routers.memory_loop import grounding_for_turn
 
             block, _cards = await grounding_for_turn(user_id, text, audience="owner", heir_surface=False)
-            return block or ""
+            base = block or ""
         except Exception:
-            return ""
+            base = ""
+        return "\n".join(part for part in (base, learned) if part).strip()
 
     name = (user.get("name") or user.get("display_name") or "").strip()
     return CloneDesk(
@@ -174,6 +181,7 @@ def _playwright_installed() -> bool:
 
 class TurnBody(BaseModel):
     text: str = Field(..., min_length=1, max_length=4000)
+    channel: str = "text"
 
 
 class DecisionBody(BaseModel):
@@ -253,9 +261,21 @@ async def history(clone_id: str, user: dict = Depends(get_current_user)):
 async def turn(clone_id: str, body: TurnBody, user: dict = Depends(get_current_user)):
     _owner_gate(user)
     try:
-        return await _desk(user).turn(user["user_id"], clone_id, body.text)
+        result = await _desk(user).turn(user["user_id"], clone_id, body.text, channel=body.channel)
     except Exception as exc:  # noqa: BLE001
         raise _map(exc) from exc
+    from routers.clone_learning import observe_turn_safe
+
+    await observe_turn_safe(
+        user["user_id"],
+        clone_id,
+        body.text,
+        result.get("reply") or "",
+        channel=body.channel,
+        tools=[row.get("tool") for row in result.get("activity") or [] if isinstance(row, dict)],
+        grounding=result.get("grounding_confidence"),
+    )
+    return result
 
 
 @router.post("/{clone_id}/approvals/{approval_id}")
@@ -326,6 +346,9 @@ async def hear(clone_id: str, request: Request, user: dict = Depends(get_current
         text = (transcribe_whisper_bytes(raw, filename="clone.wav") or "").strip()
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=503, detail="Hearing is not installed on this box.") from exc
+    from routers.clone_learning import record_transcript_safe
+
+    await record_transcript_safe(user["user_id"], clone_id, text)
     return {"text": text, "clone_id": clone_id}
 
 
