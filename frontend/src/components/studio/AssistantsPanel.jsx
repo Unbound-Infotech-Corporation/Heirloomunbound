@@ -1,9 +1,23 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api } from "../../lib/api";
-import { autonomyOf, cloneIdOf } from "../../lib/assistants";
+import { api, API_BASE } from "../../lib/api";
+import { autonomyOf, canDeleteClone, cloneIdOf, iconOf } from "../../lib/assistants";
 
-const EMPTY = { name: "", role: "", tools_allowlist: [], autonomy: "ask" };
+const ICONS = ["gilded-bust", "bronze-mask", "twin-echo"];
+const EMPTY = { name: "", role: "", tools_allowlist: [], autonomy: "ask", icon: "gilded-bust" };
+
+function CloneFace({ icon, size = 40 }) {
+  const id = iconOf({ icon });
+  return (
+    <img
+      src={`${API_BASE}/clone-assistant/icons/${id}`}
+      alt=""
+      width={size}
+      height={size}
+      style={{ borderRadius: "50%", objectFit: "cover", border: "1px solid var(--accent)" }}
+    />
+  );
+}
 
 export default function AssistantsPanel({ testid = "clones-panel" }) {
   const [clones, setClones] = useState([]);
@@ -26,6 +40,7 @@ export default function AssistantsPanel({ testid = "clones-panel" }) {
       await api.post("/clones", {
         name: draft.name.trim(),
         role: draft.role,
+        icon: draft.icon || "gilded-bust",
         tools_allowlist: draft.tools_allowlist,
         autonomy: draft.autonomy || "ask",
         enabled: true,
@@ -87,11 +102,14 @@ export default function AssistantsPanel({ testid = "clones-panel" }) {
               style={{ border: "1px solid var(--border-default)" }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="flex items-center gap-3">
+                  <CloneFace icon={a.icon} />
+                  <div>
                   <div className="font-serif text-lg">{a.name}</div>
                   <div className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-                    @{a.slug} · {a.speak_as === "assist" ? "Assist / PC" : "clone"} ·{" "}
+                    @{a.slug} · {a.is_default ? "default twin" : a.speak_as === "assist" ? "Assist / PC" : "clone"} ·{" "}
                     {(a.tools_allowlist || []).join(", ") || "no extra tools"}
+                  </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -104,6 +122,7 @@ export default function AssistantsPanel({ testid = "clones-panel" }) {
                   >
                     {a.enabled ? "Disable" : "Enable"}
                   </button>
+                  {canDeleteClone(a) ? (
                   <button
                     type="button"
                     data-testid={`clone-delete-${a.slug}`}
@@ -113,6 +132,7 @@ export default function AssistantsPanel({ testid = "clones-panel" }) {
                   >
                     Remove
                   </button>
+                  ) : null}
                 </div>
               </div>
               <label className="block text-xs mt-3" style={{ color: "var(--text-muted)" }}>
@@ -183,6 +203,20 @@ export default function AssistantsPanel({ testid = "clones-panel" }) {
           className="w-full px-3 py-2 text-sm rounded-sm"
           style={{ background: "var(--bg-base)", border: "1px solid var(--border-default)", color: "var(--text-primary)" }}
         />
+        <div className="flex gap-2" data-testid="clone-new-icons">
+          {ICONS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-label={id}
+              onClick={() => setDraft((d) => ({ ...d, icon: id }))}
+              className="rounded-full"
+              style={{ outline: draft.icon === id ? "2px solid var(--accent)" : "2px solid transparent" }}
+            >
+              <CloneFace icon={id} size={48} />
+            </button>
+          ))}
+        </div>
         <div className="flex flex-wrap gap-1.5" data-testid="clone-new-tools">
           {tools.map((t) => {
             const on = draft.tools_allowlist.includes(t.id);

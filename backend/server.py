@@ -38,6 +38,7 @@ from routers import (
     approvals,
     assignments,
     assistants,
+    clone_desk,
     assist_live,
     auth,
     photo_story,
@@ -267,6 +268,7 @@ api_router.include_router(heir_portal.router)
 api_router.include_router(personality.router)
 api_router.include_router(personas.router)
 api_router.include_router(assistants.router)
+api_router.include_router(clone_desk.router)
 api_router.include_router(caretaker.router)
 api_router.include_router(owner_style.router)
 api_router.include_router(assignments.router)

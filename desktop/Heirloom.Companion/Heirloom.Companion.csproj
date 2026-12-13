@@ -22,6 +22,9 @@
     <ProjectReference Include="..\Heirloom.BoxCore\Heirloom.BoxCore.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Resource Include="Assets\clone-icons\*.png" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="H.NotifyIcon.Wpf" Version="2.3.0" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="System.Drawing.Common" Version="9.0.8" />

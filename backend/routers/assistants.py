@@ -24,11 +24,17 @@ from deps import db, get_current_user
 
 router = APIRouter(prefix="/clones", tags=["clones"])
 
-MAX_ASSISTANTS = 12
+MAX_ASSISTANTS = 13
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _profile(spec: dict, *, allow_default: bool) -> dict:
+    from clone_assistant import profile_fields
+
+    return profile_fields(spec, allow_default=allow_default)
 
 
 def _owner_gate(user: dict) -> None:
@@ -39,6 +45,14 @@ def _owner_gate(user: dict) -> None:
 class AssistantCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
     role: str = ""
+    instructions: str = ""
+    icon: Optional[str] = None
+    voice: Optional[str] = None
+    model_tier: Optional[str] = None
+    skills: list[str] = Field(default_factory=list)
+    memory_scope: Optional[str] = None
+    phase2: Optional[dict] = None
+    documents_folder: str = ""
     tools_allowlist: list[str] = Field(default_factory=list)
     abilities: Optional[list[str]] = None
     autonomy: Optional[str] = None
@@ -49,6 +63,14 @@ class AssistantCreate(BaseModel):
 class AssistantUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=60)
     role: Optional[str] = None
+    instructions: Optional[str] = None
+    icon: Optional[str] = None
+    voice: Optional[str] = None
+    model_tier: Optional[str] = None
+    skills: Optional[list[str]] = None
+    memory_scope: Optional[str] = None
+    phase2: Optional[dict] = None
+    documents_folder: Optional[str] = None
     tools_allowlist: Optional[list[str]] = None
     abilities: Optional[list[str]] = None
     autonomy: Optional[str] = None
@@ -79,6 +101,7 @@ def _doc_from_defaults(user_id: str, spec: dict) -> dict:
         "seeded": True,
         "created_at": _now(),
         "updated_at": _now(),
+        **_profile(spec, allow_default=bool(spec.get("is_default"))),
     }
 
 
@@ -109,11 +132,14 @@ async def list_assistants(user: dict = Depends(get_current_user)):
     _owner_gate(user)
     items = await list_for_user(user["user_id"])
     clones = [public_assistant(a) for a in items]
+    from clone_assistant import catalog
+
     return {
         "clones": clones,
         "tools": list(KNOWN_TOOLS),
         "abilities": list(ABILITY_CATALOG),
         "max": MAX_ASSISTANTS,
+        **catalog(),
     }
 
 
@@ -145,6 +171,7 @@ async def create_assistant(payload: AssistantCreate, user: dict = Depends(get_cu
         "seeded": False,
         "created_at": _now(),
         "updated_at": _now(),
+        **_profile(payload.model_dump(), allow_default=False),
     }
     await db.twin_assistants.insert_one(dict(doc))
     return public_assistant(doc)
@@ -179,6 +206,38 @@ async def update_assistant(
         update["autonomy"] = clean_autonomy(payload.autonomy)
     if payload.enabled is not None:
         update["enabled"] = bool(payload.enabled)
+    if payload.instructions is not None:
+        from clone_assistant import clean_text
+
+        update["instructions"] = clean_text(payload.instructions, 2000)
+    if payload.icon is not None:
+        from clone_assistant import clean_icon
+
+        update["icon"] = clean_icon(payload.icon)
+    if payload.voice is not None:
+        from clone_assistant import clean_voice
+
+        update["voice"] = clean_voice(payload.voice)
+    if payload.model_tier is not None:
+        from clone_assistant import clean_tier
+
+        update["model_tier"] = clean_tier(payload.model_tier)
+    if payload.skills is not None:
+        from clone_assistant import clean_skills
+
+        update["skills"] = clean_skills(payload.skills)
+    if payload.memory_scope is not None:
+        from clone_assistant import clean_scope
+
+        update["memory_scope"] = clean_scope(payload.memory_scope)
+    if payload.phase2 is not None:
+        from clone_assistant import clean_phase2
+
+        update["phase2"] = clean_phase2(payload.phase2)
+    if payload.documents_folder is not None:
+        from clone_assistant import clean_folder
+
+        update["documents_folder"] = clean_folder(payload.documents_folder)
     owned = _owned_filter(clone_id, user["user_id"])
     if payload.speak_as is not None or "tools_allowlist" in update or "abilities" in update:
         current = await db.twin_assistants.find_one(owned, {"_id": 0})
@@ -191,6 +250,10 @@ async def update_assistant(
             payload.speak_as or current.get("speak_as"),
             abilities=abilities,
         )
+    if "memory_scope" in update:
+        held = await db.twin_assistants.find_one(owned, {"_id": 0, "is_default": 1})
+        if held and held.get("is_default"):
+            update["memory_scope"] = "twin"
     if not update:
         raise HTTPException(status_code=400, detail="No fields to update")
     update["updated_at"] = _now()
@@ -204,7 +267,13 @@ async def update_assistant(
 @router.delete("/{clone_id}")
 async def delete_assistant(clone_id: str, user: dict = Depends(get_current_user)):
     _owner_gate(user)
-    res = await db.twin_assistants.delete_one(_owned_filter(clone_id, user["user_id"]))
+    owned = _owned_filter(clone_id, user["user_id"])
+    current = await db.twin_assistants.find_one(owned, {"_id": 0})
+    if not current:
+        raise HTTPException(status_code=404, detail="Clone not found")
+    if current.get("is_default"):
+        raise HTTPException(status_code=400, detail="The twin stays. Duplicate it if you want another voice.")
+    res = await db.twin_assistants.delete_one(owned)
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Clone not found")
     return {"ok": True}
