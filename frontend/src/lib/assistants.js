@@ -53,6 +53,10 @@ export function matchAssistant(clones, { assistantId, cloneId, mention } = {}) {
 
 export const DEFAULT_CLONE_ICON = "gilded-bust";
 
+export function canDeleteClone(clone) {
+  return !clone?.is_default;
+}
+
 export function iconOf(clone) {
   const id = String(clone?.icon || "").trim().toLowerCase();
   if (id === "gilded-bust" || id === "bronze-mask" || id === "twin-echo") return id;

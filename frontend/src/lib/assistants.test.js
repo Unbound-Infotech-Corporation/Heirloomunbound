@@ -4,6 +4,7 @@ import {
   cloneIdOf,
   handoffChip,
   handoffReason,
+  canDeleteClone,
   iconOf,
   isPcSpecialist,
   matchAssistant,
@@ -48,7 +49,11 @@ describe("Twin clones", () => {
     expect(opts[0].clone_id).toBeNull();
     expect(opts.map((o) => o.slug)).toEqual(["twin", "research", "pc"]);
     expect(iconOf({})).toBe("gilded-bust");
+    expect(iconOf({ icon: "" })).toBe("gilded-bust");
     expect(iconOf({ icon: "bronze-mask" })).toBe("bronze-mask");
+    expect(iconOf({ icon: "twin-echo" })).toBe("twin-echo");
+    expect(canDeleteClone({ is_default: true })).toBe(false);
+    expect(canDeleteClone({ name: "Mira" })).toBe(true);
     const stored = speakerOptions([
       { clone_id: "cln_twin", name: "Twin", slug: "twin", is_default: true, enabled: true },
       ...CLONES,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, API_BASE } from "../../lib/api";
-import { autonomyOf, cloneIdOf, iconOf } from "../../lib/assistants";
+import { autonomyOf, canDeleteClone, cloneIdOf, iconOf } from "../../lib/assistants";
 
 const ICONS = ["gilded-bust", "bronze-mask", "twin-echo"];
 const EMPTY = { name: "", role: "", tools_allowlist: [], autonomy: "ask", icon: "gilded-bust" };
@@ -122,7 +122,7 @@ export default function AssistantsPanel({ testid = "clones-panel" }) {
                   >
                     {a.enabled ? "Disable" : "Enable"}
                   </button>
-                  {a.is_default ? null : (
+                  {canDeleteClone(a) ? (
                   <button
                     type="button"
                     data-testid={`clone-delete-${a.slug}`}
@@ -132,7 +132,7 @@ export default function AssistantsPanel({ testid = "clones-panel" }) {
                   >
                     Remove
                   </button>
-                  )}
+                  ) : null}
                 </div>
               </div>
               <label className="block text-xs mt-3" style={{ color: "var(--text-muted)" }}>

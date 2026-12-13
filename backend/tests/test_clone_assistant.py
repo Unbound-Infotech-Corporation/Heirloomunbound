@@ -196,6 +196,9 @@ async def _clone_crud():
     await repo.insert_clone(seeded)
     with pytest.raises(ValueError):
         await desk.delete("owner", "cln_twin")
+    fresh = await desk.create("owner", {"name": "New"})
+    assert fresh["icon"] == DEFAULT_ICON
+    assert fresh["is_default"] is False
     other = await desk.create("owner", {
         "name": "Mira",
         "role": "Letters",

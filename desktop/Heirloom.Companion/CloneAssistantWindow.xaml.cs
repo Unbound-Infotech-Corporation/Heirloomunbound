@@ -90,7 +90,8 @@ public partial class CloneAssistantWindow : Window
         CloneName.Text = item.Name;
         PaintIcon(item.Icon);
         PaintSwitcher();
-        DeleteClone.IsEnabled = !item.IsDefault;
+        DeleteClone.Visibility = CloneChrome.ShowDelete(item.IsDefault) ? Visibility.Visible : Visibility.Collapsed;
+        ConfirmBar.Visibility = Visibility.Collapsed;
         Transcript.Children.Clear();
         var json = await GetAsync("/api/clone-assistant/" + Uri.EscapeDataString(item.Id) + "/history");
         PaintHistory(json);
@@ -126,6 +127,7 @@ public partial class CloneAssistantWindow : Window
                     await SelectAsync(next);
                 }
             };
+            button.ContextMenu = MenuFor(item);
             Switcher.Children.Add(button);
         }
 
@@ -140,6 +142,49 @@ public partial class CloneAssistantWindow : Window
         };
         add.Click += async (_, _) => await NewCloneAsync();
         Switcher.Children.Add(add);
+    }
+
+    private ContextMenu MenuFor(CloneRosterItem item)
+    {
+        var menu = new ContextMenu();
+        var edit = new MenuItem { Header = "Edit" };
+        edit.Click += async (_, _) =>
+        {
+            if (_cloneId != item.Id)
+            {
+                await SelectAsync(item);
+            }
+
+            OnEdit(this, new RoutedEventArgs());
+        };
+        var copy = new MenuItem { Header = "Duplicate" };
+        copy.Click += async (_, _) =>
+        {
+            if (_cloneId != item.Id)
+            {
+                await SelectAsync(item);
+            }
+
+            OnDuplicate(this, new RoutedEventArgs());
+        };
+        menu.Items.Add(edit);
+        menu.Items.Add(copy);
+        if (CloneChrome.ShowDelete(item.IsDefault))
+        {
+            var remove = new MenuItem { Header = "Delete" };
+            remove.Click += async (_, _) =>
+            {
+                if (_cloneId != item.Id)
+                {
+                    await SelectAsync(item);
+                }
+
+                OnDelete(this, new RoutedEventArgs());
+            };
+            menu.Items.Add(remove);
+        }
+
+        return menu;
     }
 
     private async void OnSend(object sender, RoutedEventArgs e) => await SubmitAsync();

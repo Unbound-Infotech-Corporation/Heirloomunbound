@@ -16,6 +16,12 @@ public static class CloneIcons
     }
 }
 
+public static class CloneChrome
+{
+    /// <summary>The default twin has no Delete control. The server still refuses the call.</summary>
+    public static bool ShowDelete(bool isDefault) => !isDefault;
+}
+
 public static class CloneMic
 {
     public static bool Capture(bool toggleLatched, bool held) => toggleLatched || held;

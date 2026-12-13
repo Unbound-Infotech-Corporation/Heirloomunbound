@@ -23,6 +23,9 @@ public class CloneDeskTests
         Assert.Equal("gilded-bust", CloneIcons.Normalize(null));
         Assert.Equal("bronze-mask", CloneIcons.Normalize("bronze-mask"));
         Assert.Equal("gilded-bust", CloneIcons.Normalize("upload:nope"));
+        Assert.Equal("twin-echo", CloneIcons.Normalize("twin-echo"));
+        Assert.False(CloneChrome.ShowDelete(isDefault: true));
+        Assert.True(CloneChrome.ShowDelete(isDefault: false));
     }
 
     [Fact]
