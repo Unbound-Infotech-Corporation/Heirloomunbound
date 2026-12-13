@@ -25,7 +25,61 @@
                 <Button x:Name="DuplicateClone" Content="Duplicate" Margin="0,0,8,0" Padding="10,4" Click="OnDuplicate" />
                 <Button x:Name="DeleteClone" Content="Delete" Padding="10,4" Click="OnDelete" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+                <Button x:Name="ShowHistory" Content="History" Margin="0,0,8,0" Padding="10,4" Click="OnShowHistory" />
+                <Button x:Name="ShowLearned" Content="Learned" Margin="0,0,8,0" Padding="10,4" Click="OnShowLearned" />
+                <Button x:Name="ShowSources" Content="Sources" Padding="10,4" Click="OnShowSources" />
+            </StackPanel>
         </StackPanel>
+        <Border x:Name="LearningPanel" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="10" MaxHeight="280"
+                Visibility="Collapsed" Background="#FF1C1A18" BorderBrush="#FF36322E" BorderThickness="1" CornerRadius="6">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid>
+                    <StackPanel x:Name="HistoryPane">
+                        <TextBox x:Name="HistoryQuery" MinHeight="28" Padding="6,4" Margin="0,0,0,6"
+                                 Background="#FF121110" Foreground="#FFF2EFE9" BorderBrush="#FF36322E"
+                                 AutomationProperties.Name="Search history" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Button Content="Search" Padding="10,4" Margin="0,0,8,0" Click="OnSearchHistory" />
+                            <Button Content="Copy" Padding="10,4" Margin="0,0,8,0" Click="OnCopyHistory" />
+                            <ComboBox x:Name="Retention" Width="130" SelectionChanged="OnRetention" />
+                        </StackPanel>
+                        <TextBlock x:Name="HistoryHits" Foreground="#FFF2EFE9" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel x:Name="LearnedPane" Visibility="Collapsed">
+                        <TextBlock x:Name="DigestBody" Foreground="#FFF2EFE9" TextWrapping="Wrap" Text="What I learned" />
+                        <TextBlock x:Name="MetricsLine" Margin="0,6,0,6" Foreground="#FFD4A373" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Button Content="Run now" Padding="10,4" Margin="0,0,8,0" Click="OnRunLearning" />
+                            <Button Content="That was wrong" Padding="10,4" Click="OnMarkWrong" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="SourcesPane" Visibility="Collapsed">
+                        <TextBlock Foreground="#FFA8A096" TextWrapping="Wrap" Margin="0,0,0,6"
+                                   Text="Outside models stay off until you turn one on. Personal questions stay on this PC." />
+                        <WrapPanel Margin="0,0,0,6">
+                            <TextBlock Foreground="#FFD4A373" VerticalAlignment="Center" Text="Quiet hour" Margin="0,0,8,0" />
+                            <TextBox x:Name="QuietHour" Width="40" Padding="4,2" Background="#FF121110" Foreground="#FFF2EFE9"
+                                     BorderBrush="#FF36322E" AutomationProperties.Name="Quiet hour" />
+                            <TextBlock Foreground="#FFD4A373" VerticalAlignment="Center" Text="Timezone" Margin="12,0,8,0" />
+                            <TextBox x:Name="TimeZoneBox" Width="120" Padding="4,2" Background="#FF121110" Foreground="#FFF2EFE9"
+                                     BorderBrush="#FF36322E" AutomationProperties.Name="Timezone" />
+                        </WrapPanel>
+                        <ComboBox x:Name="Autonomy" Margin="0,0,0,6" />
+                        <WrapPanel Margin="0,0,0,6">
+                            <TextBlock Foreground="#FFD4A373" VerticalAlignment="Center" Text="Daily cap ¢" Margin="0,0,8,0" />
+                            <TextBox x:Name="DailyCap" Width="60" Padding="4,2" Background="#FF121110" Foreground="#FFF2EFE9"
+                                     BorderBrush="#FF36322E" AutomationProperties.Name="Daily spend cap in cents" />
+                            <TextBlock Foreground="#FFD4A373" VerticalAlignment="Center" Text="Monthly" Margin="12,0,8,0" />
+                            <TextBox x:Name="MonthlyCap" Width="70" Padding="4,2" Background="#FF121110" Foreground="#FFF2EFE9"
+                                     BorderBrush="#FF36322E" AutomationProperties.Name="Monthly spend cap in cents" />
+                        </WrapPanel>
+                        <Button Content="Save sources" Padding="10,4" HorizontalAlignment="Left" Margin="0,0,0,8" Click="OnSaveSources" />
+                        <StackPanel x:Name="ProviderList" />
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Border>
         <Border x:Name="ConfirmBar" DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="12" Visibility="Collapsed"
                 Background="#FF1C1A18" BorderBrush="#FF36322E" BorderThickness="1" CornerRadius="6">
             <StackPanel>

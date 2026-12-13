@@ -60,6 +60,10 @@ These are off until the clone's own switch is on.
 | Images | If ComfyUI is not answering on `127.0.0.1:8188`, the reply is that image generation is not installed. A workflow is not submitted. |
 | Documents | Markdown or a docx name, written by the Companion into the clone's folder after Approve. |
 
+## Overnight
+
+History, the questions it could not answer, and the 3 a.m. pass are in [self-learning.md](self-learning.md). Outside models stay off until you turn one on.
+
 ## What's left
 
 - ComfyUI is detected, not driven. There is no default graph.

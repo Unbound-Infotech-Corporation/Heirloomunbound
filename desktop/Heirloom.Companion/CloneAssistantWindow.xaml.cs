@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -25,6 +26,9 @@ public partial class CloneAssistantWindow : Window
     private bool _suppressClick;
     private DateTime _downAt;
     private bool _busy;
+    private bool _fromMic;
+    private bool _retentionReady;
+    private string _learningTab = "";
 
     public CloneAssistantWindow(CompanionStore store)
     {
@@ -208,13 +212,15 @@ public partial class CloneAssistantWindow : Window
             return;
         }
 
+        var channel = _fromMic ? "mic" : "text";
+        _fromMic = false;
         Draft.Text = "";
         _busy = true;
         AddBubble("You", text, false);
         ActivityLine.Text = "";
         try
         {
-            var body = JsonSerializer.Serialize(new { text });
+            var body = JsonSerializer.Serialize(new { text, channel });
             var result = await SendAsync(
                 HttpMethod.Post,
                 "/api/clone-assistant/" + Uri.EscapeDataString(_cloneId) + "/turn",
@@ -286,6 +292,10 @@ public partial class CloneAssistantWindow : Window
             else if (role == "activity")
             {
                 AddBubble("", text, activity: true);
+            }
+            else if (role == "transcript")
+            {
+                AddBubble("Heard", text, false);
             }
             else if (text.Length > 0)
             {
@@ -596,6 +606,8 @@ public partial class CloneAssistantWindow : Window
             return;
         }
 
+        _fromMic = true;
+
         if (send && CloneMic.SendOnRelease(releasedFromHold: true, toggleLatched: false))
         {
             Draft.Text = text;
@@ -705,6 +717,460 @@ public partial class CloneAssistantWindow : Window
 
         return "{}";
     }
+
+    private void OnShowHistory(object sender, RoutedEventArgs e) => ShowLearning("history");
+
+    private void OnShowLearned(object sender, RoutedEventArgs e) => ShowLearning("learned");
+
+    private void OnShowSources(object sender, RoutedEventArgs e) => ShowLearning("sources");
+
+    private async void ShowLearning(string tab)
+    {
+        if (_learningTab == tab && LearningPanel.Visibility == Visibility.Visible)
+        {
+            LearningPanel.Visibility = Visibility.Collapsed;
+            _learningTab = "";
+            return;
+        }
+
+        _learningTab = tab;
+        LearningPanel.Visibility = Visibility.Visible;
+        HistoryPane.Visibility = tab == "history" ? Visibility.Visible : Visibility.Collapsed;
+        LearnedPane.Visibility = tab == "learned" ? Visibility.Visible : Visibility.Collapsed;
+        SourcesPane.Visibility = tab == "sources" ? Visibility.Visible : Visibility.Collapsed;
+        if (tab == "history")
+        {
+            EnsureRetention();
+            await SearchHistoryAsync();
+        }
+        else if (tab == "learned")
+        {
+            await LoadDigestAsync();
+        }
+        else
+        {
+            await LoadSourcesAsync();
+        }
+    }
+
+    private void EnsureRetention()
+    {
+        if (Retention.Items.Count > 0)
+        {
+            return;
+        }
+
+        Retention.Items.Add(new ComboBoxItem { Content = "Keep forever", Tag = "forever" });
+        Retention.Items.Add(new ComboBoxItem { Content = "1 year", Tag = "365d" });
+        Retention.Items.Add(new ComboBoxItem { Content = "90 days", Tag = "90d" });
+        Retention.Items.Add(new ComboBoxItem { Content = "30 days", Tag = "30d" });
+        Retention.Items.Add(new ComboBoxItem { Content = "7 days", Tag = "7d" });
+        Autonomy.Items.Add(new ComboBoxItem { Content = "Ask me first", Tag = "ask" });
+        Autonomy.Items.Add(new ComboBoxItem { Content = "On its own", Tag = "autonomous" });
+    }
+
+    private async void OnSearchHistory(object sender, RoutedEventArgs e) => await SearchHistoryAsync();
+
+    private async Task SearchHistoryAsync()
+    {
+        if (_cloneId.Length == 0)
+        {
+            return;
+        }
+
+        var query = Uri.EscapeDataString(HistoryQuery.Text ?? "");
+        var json = await GetAsync(
+            "/api/clone-assistant/learning/history?clone_id=" + Uri.EscapeDataString(_cloneId) + "&q=" + query);
+        HistoryHits.Text = FormatHistory(json);
+    }
+
+    private async void OnCopyHistory(object sender, RoutedEventArgs e)
+    {
+        if (_cloneId.Length == 0)
+        {
+            return;
+        }
+
+        var result = await SendAsync(
+            HttpMethod.Get,
+            "/api/clone-assistant/learning/history/export?clone_id=" + Uri.EscapeDataString(_cloneId) + "&format=text",
+            null);
+        if (result.Status is < 200 or >= 300 || string.IsNullOrEmpty(result.Text))
+        {
+            Note("Couldn't copy the history.");
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(result.Text);
+            Note("Copied the history.");
+        }
+        catch (Exception)
+        {
+            Note("Couldn't copy the history.");
+        }
+    }
+
+    private async void OnRetention(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_retentionReady || Retention.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        var tag = item.Tag as string ?? "forever";
+        await PutLearningAsync(JsonSerializer.Serialize(new { retention = tag }));
+    }
+
+    private async Task LoadDigestAsync()
+    {
+        var json = await GetAsync("/api/clone-assistant/learning/digest");
+        DigestBody.Text = CloneLearning.FormatDigest(json);
+        var metrics = await GetAsync(
+            "/api/clone-assistant/learning/metrics?clone_id=" + Uri.EscapeDataString(_cloneId));
+        MetricsLine.Text = FormatMetrics(metrics);
+    }
+
+    private async void OnRunLearning(object sender, RoutedEventArgs e)
+    {
+        if (_cloneId.Length == 0 || _busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        Note("Looking through what I didn't know...");
+        try
+        {
+            var body = JsonSerializer.Serialize(new { clone_id = _cloneId });
+            var result = await SendAsync(HttpMethod.Post, "/api/clone-assistant/learning/run", body, TimeSpan.FromSeconds(120));
+            if (result.Status is < 200 or >= 300)
+            {
+                Note("The nightly pass didn't finish.");
+                return;
+            }
+
+            DigestBody.Text = CloneLearning.FormatDigest(result.Text);
+            Note("");
+            await LoadDigestAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async void OnMarkWrong(object sender, RoutedEventArgs e)
+    {
+        if (_cloneId.Length == 0)
+        {
+            return;
+        }
+
+        var json = await GetAsync("/api/clone-assistant/" + Uri.EscapeDataString(_cloneId) + "/history");
+        var messageId = LastAssistantId(json);
+        if (messageId.Length == 0)
+        {
+            Note("There isn't an answer to mark yet.");
+            return;
+        }
+
+        var body = JsonSerializer.Serialize(new { clone_id = _cloneId, message_id = messageId, signal = "down", note = "" });
+        var result = await PostRawAsync("/api/clone-assistant/learning/feedback", body);
+        Note(result.Status is >= 200 and < 300 ? "I'll look at that one again." : "Couldn't save that.");
+    }
+
+    private async Task LoadSourcesAsync()
+    {
+        EnsureRetention();
+        var json = await GetAsync("/api/clone-assistant/learning/settings");
+        PaintSources(json);
+    }
+
+    private async void OnSaveSources(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(QuietHour.Text, out var hour))
+        {
+            hour = 3;
+        }
+
+        if (!int.TryParse(DailyCap.Text, out var daily))
+        {
+            daily = 100;
+        }
+
+        if (!int.TryParse(MonthlyCap.Text, out var monthly))
+        {
+            monthly = 1000;
+        }
+
+        var autonomy = (Autonomy.SelectedItem as ComboBoxItem)?.Tag as string ?? "ask";
+        var body = JsonSerializer.Serialize(new
+        {
+            quiet_hour = Math.Clamp(hour, 0, 23),
+            timezone = string.IsNullOrWhiteSpace(TimeZoneBox.Text) ? "UTC" : TimeZoneBox.Text.Trim(),
+            autonomy,
+            global_daily_cents = Math.Max(0, daily),
+            global_monthly_cents = Math.Max(0, monthly),
+        });
+        var saved = await PutLearningAsync(body);
+        Note(saved ? "Saved." : "Couldn't save that.");
+    }
+
+    private void PaintSources(string? json)
+    {
+        _retentionReady = false;
+        ProviderList.Children.Clear();
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            QuietHour.Text = "3";
+            TimeZoneBox.Text = "UTC";
+            DailyCap.Text = "100";
+            MonthlyCap.Text = "1000";
+            SelectTag(Autonomy, "ask");
+            SelectTag(Retention, "forever");
+            foreach (var spec in CloneLearning.Catalog)
+            {
+                ProviderList.Children.Add(ProviderRow(spec.Id, spec.Label, spec.Kind, spec.EnabledByDefault, "", ""));
+            }
+
+            _retentionReady = true;
+            return;
+        }
+
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        QuietHour.Text = root.TryGetProperty("quiet_hour", out var hour) ? hour.ToString() : "3";
+        TimeZoneBox.Text = TextOf(root, "timezone", "UTC");
+        DailyCap.Text = root.TryGetProperty("global_daily_cents", out var daily) ? daily.ToString() : "100";
+        MonthlyCap.Text = root.TryGetProperty("global_monthly_cents", out var monthly) ? monthly.ToString() : "1000";
+        SelectTag(Autonomy, TextOf(root, "autonomy", "ask"));
+        SelectTag(Retention, TextOf(root, "retention", "forever"));
+        if (root.TryGetProperty("providers", out var providers) && providers.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var row in providers.EnumerateArray())
+            {
+                var id = TextOf(row, "id", "");
+                if (id.Length == 0)
+                {
+                    continue;
+                }
+
+                var enabled = row.TryGetProperty("enabled", out var flag) && flag.ValueKind == JsonValueKind.True;
+                ProviderList.Children.Add(ProviderRow(
+                    id,
+                    TextOf(row, "label", id),
+                    TextOf(row, "kind", ""),
+                    enabled,
+                    TextOf(row, "key_preview", ""),
+                    CloneText(row)));
+            }
+        }
+
+        _retentionReady = true;
+    }
+
+    private UIElement ProviderRow(string id, string label, string kind, bool enabled, string preview, string clones)
+    {
+        var local = id == "ollama" || kind == "local";
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var toggle = new CheckBox
+        {
+            Content = local ? label + " (always on)" : label + (preview.Length > 0 ? " · " + preview : ""),
+            IsChecked = local || enabled,
+            IsEnabled = !local,
+            Foreground = Gold(),
+            Margin = new Thickness(0, 0, 0, 4),
+        };
+        if (local)
+        {
+            stack.Children.Add(toggle);
+            return stack;
+        }
+
+        toggle.Checked += async (_, _) =>
+        {
+            if (!local)
+            {
+                await SaveProviderFlagAsync(id, true);
+            }
+        };
+        toggle.Unchecked += async (_, _) => await SaveProviderFlagAsync(id, false);
+        stack.Children.Add(toggle);
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var key = new PasswordBox
+            {
+                Width = 160,
+                Background = new SolidColorBrush(Color.FromRgb(0x12, 0x11, 0x10)),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xEF, 0xE9)),
+            };
+            AutomationProperties.SetName(key, "API key for " + label);
+            var save = new Button { Content = "Save key", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(8, 0, 0, 0) };
+            save.Click += async (_, _) =>
+            {
+                var secret = key.Password;
+                key.Password = "";
+                if (secret.Length == 0)
+                {
+                    return;
+                }
+
+                var body = JsonSerializer.Serialize(new
+                {
+                    providers = new[] { new { id, api_key = secret } },
+                });
+                secret = "";
+                var ok = await PutLearningAsync(body);
+                Note(ok ? "Key saved on this box." : "Couldn't save that key.");
+            };
+            row.Children.Add(key);
+            row.Children.Add(save);
+            var allow = new TextBox
+            {
+                Width = 120,
+                Margin = new Thickness(8, 0, 0, 0),
+                Padding = new Thickness(4, 2, 4, 2),
+                Text = clones,
+                Background = new SolidColorBrush(Color.FromRgb(0x12, 0x11, 0x10)),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xF2, 0xEF, 0xE9)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x36, 0x32, 0x2E)),
+                ToolTip = "Clone ids, comma separated. Blank means all of them.",
+            };
+            AutomationProperties.SetName(allow, "Clones for " + label);
+            allow.LostFocus += async (_, _) =>
+            {
+                var text = (allow.Text ?? "").Trim();
+                string[]? list = text.Length == 0
+                    ? null
+                    : text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var patch = JsonSerializer.Serialize(new { providers = new[] { new { id, clones = list } } });
+                await PutLearningAsync(patch);
+            };
+            row.Children.Add(allow);
+            stack.Children.Add(row);
+        }
+
+        return stack;
+    }
+
+    private async Task SaveProviderFlagAsync(string id, bool enabled)
+    {
+        var body = JsonSerializer.Serialize(new { providers = new[] { new { id, enabled } } });
+        await PutLearningAsync(body);
+    }
+
+    private async Task<bool> PutLearningAsync(string json)
+    {
+        var result = await SendAsync(HttpMethod.Put, "/api/clone-assistant/learning/settings", json);
+        return result.Status is >= 200 and < 300;
+    }
+
+    private static string FormatHistory(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return "Nothing kept yet.";
+        }
+
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("messages", out var list) || list.GetArrayLength() == 0)
+        {
+            return "Nothing kept yet.";
+        }
+
+        var lines = new List<string>();
+        foreach (var row in list.EnumerateArray())
+        {
+            var role = TextOf(row, "role", "");
+            var channel = TextOf(row, "channel", "");
+            var text = TextOf(row, "text", "");
+            var tool = TextOf(row, "tool", "");
+            if (text.Length == 0 && tool.Length == 0)
+            {
+                continue;
+            }
+
+            var who = channel.Length == 0 ? role : role + " " + channel;
+            lines.Add(who + ": " + (text.Length > 0 ? text : tool));
+        }
+
+        return lines.Count == 0 ? "Nothing kept yet." : string.Join("\n", lines);
+    }
+
+    private static string FormatMetrics(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return "";
+        }
+
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var opened = root.TryGetProperty("opened", out var o) ? o.ToString() : "0";
+        var answered = root.TryGetProperty("answered", out var a) ? a.ToString() : "0";
+        var needs = root.TryGetProperty("needs_user", out var n) ? n.ToString() : "0";
+        var confidence = root.TryGetProperty("confidence_avg", out var c) ? c.ToString() : "0";
+        return opened + " opened · " + answered + " answered · " + needs + " to ask you · confidence " + confidence;
+    }
+
+    private static string LastAssistantId(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return "";
+        }
+
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("messages", out var list))
+        {
+            return "";
+        }
+
+        var id = "";
+        foreach (var row in list.EnumerateArray())
+        {
+            if (TextOf(row, "role", "") == "assistant")
+            {
+                id = TextOf(row, "message_id", "");
+            }
+        }
+
+        return id;
+    }
+
+    private static void SelectTag(ComboBox box, string tag)
+    {
+        foreach (var entry in box.Items)
+        {
+            if (entry is ComboBoxItem item && item.Tag as string == tag)
+            {
+                box.SelectedItem = item;
+                return;
+            }
+        }
+
+        if (box.Items.Count > 0)
+        {
+            box.SelectedIndex = 0;
+        }
+    }
+
+    private static string CloneText(JsonElement row)
+    {
+        if (!row.TryGetProperty("clones", out var clones) || clones.ValueKind != JsonValueKind.Array)
+        {
+            return "";
+        }
+
+        return string.Join(", ", clones.EnumerateArray().Select(item => item.GetString()).Where(item => !string.IsNullOrWhiteSpace(item)));
+    }
+
+    private static string TextOf(JsonElement row, string name, string fallback) =>
+        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? fallback
+            : fallback;
 }
 
 internal sealed class WindowsHost : IHostShell
