@@ -16,6 +16,7 @@ namespace Heirloom.Companion;
 public partial class CloneAssistantWindow : Window
 {
     private readonly CompanionStore _store;
+    private readonly LiveControlHost _live;
     private readonly CloneMicCapture _mic = new();
     private readonly CaptionPlayer _player = new();
     private readonly List<CloneRosterItem> _clones = [];
@@ -33,10 +34,14 @@ public partial class CloneAssistantWindow : Window
     public CloneAssistantWindow(CompanionStore store)
     {
         _store = store;
+        _live = new LiveControlHost(store, Dispatcher);
         InitializeComponent();
+        _live.Changed += PaintLive;
         Speak.IsChecked = store.CloneSpeak;
         PaintIcon(CloneIcons.DefaultId);
     }
+
+    public void LiveHotkey() => _live.Hotkey();
 
     public void Reveal()
     {
@@ -52,6 +57,7 @@ public partial class CloneAssistantWindow : Window
     public void Shutdown()
     {
         _mic.Dispose();
+        _live.Dispose();
         _player.Dispose();
         _allowClose = true;
         Close();
@@ -207,7 +213,20 @@ public partial class CloneAssistantWindow : Window
     private async Task SubmitAsync()
     {
         var text = (Draft.Text ?? "").Trim();
-        if (text.Length == 0 || _cloneId.Length == 0 || _busy)
+        if (text.Length == 0 || _busy)
+        {
+            return;
+        }
+
+        if (_live.IsOn)
+        {
+            Draft.Text = "";
+            _live.Submit(text);
+            AddBubble("You", text, false);
+            return;
+        }
+
+        if (_cloneId.Length == 0)
         {
             return;
         }
@@ -558,8 +577,74 @@ public partial class CloneAssistantWindow : Window
         await FinishMicAsync(send: false);
     }
 
+    private void OnShowLive(object sender, RoutedEventArgs e)
+    {
+        LivePanel.Visibility = LivePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        if (LivePanel.Visibility == Visibility.Visible && !_live.IsOn)
+        {
+            _live.Toggle();
+        }
+        else if (LivePanel.Visibility != Visibility.Visible && _live.IsOn)
+        {
+            _live.Toggle();
+        }
+
+        PaintLive();
+    }
+
+    private void OnLiveDefault(object sender, RoutedEventArgs e) => _live.SetSpeed(LiveSpeed.Default);
+
+    private void OnLiveFast(object sender, RoutedEventArgs e) => _live.SetSpeed(LiveSpeed.Fastest);
+
+    private void OnLiveSlow(object sender, RoutedEventArgs e) => _live.SetSpeed(LiveSpeed.Slow);
+
+    private void OnLivePause(object sender, RoutedEventArgs e) => _live.Pause();
+
+    private void OnLiveResume(object sender, RoutedEventArgs e) => _live.Resume();
+
+    private void OnLiveApprove(object sender, RoutedEventArgs e) => _live.Approve();
+
+    private void OnTeach(object sender, RoutedEventArgs e) => _live.SetTeach(TeachMe.IsChecked == true);
+
+    private void OnDraftChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (_live.IsOn)
+        {
+            _live.Partial(Draft.Text ?? "");
+        }
+    }
+
+    private void PaintLive()
+    {
+        var session = _live.Session;
+        var backend = _live.IsOn ? _live.Backend : "off";
+        LiveStatus.Text = _live.IsOn
+            ? session.Phase + " · " + session.Speed + " · " + backend + (session.Note.Length > 0 ? " · " + session.Note : "")
+            : "Off. Turn it on to drive this PC. Frames and audio stay in memory.";
+        LiveSteps.Text = session.Steps.Count == 0
+            ? ""
+            : string.Join("\n", session.Steps.Select((step, index) => (index == session.Scene.ActiveStep ? "● " : "○ ") + step.Summary));
+        ShowLive.Content = _live.IsOn ? "Live on" : "Live";
+    }
+
     private void StartMic()
     {
+        if (_live.IsOn)
+        {
+            if (!_mic.StartStream(_live.OnPcm))
+            {
+                Note("The microphone isn't available.");
+                _latched = false;
+            }
+            else
+            {
+                Note("Listening...");
+            }
+
+            PaintMic();
+            return;
+        }
+
         if (!_mic.Start())
         {
             Note("The microphone isn't available.");
@@ -575,6 +660,14 @@ public partial class CloneAssistantWindow : Window
 
     private async Task FinishMicAsync(bool send)
     {
+        if (_live.IsOn)
+        {
+            _mic.StopStream();
+            PaintMic();
+            _live.EndUtterance();
+            return;
+        }
+
         var wav = _mic.Stop();
         PaintMic();
         if (wav.Length == 0 || _cloneId.Length == 0)

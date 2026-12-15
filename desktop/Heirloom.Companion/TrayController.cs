@@ -22,6 +22,7 @@ internal sealed class TrayController : IDisposable
     private readonly CaptionPlayer _player = new();
     private readonly CompanionHotkey _hotkey = new();
     private readonly CloneHotkey _cloneHotkey = new();
+    private readonly LiveControlHotkey _liveHotkey = new();
     private readonly WritingHotkey _writingHotkey = new();
     private AssistLiveView _assist = AssistLiveView.Empty;
     private string _shownCaptionId = "";
@@ -64,6 +65,8 @@ internal sealed class TrayController : IDisposable
         _hotkey.Attach();
         _cloneHotkey.Pressed += () => _clones.Reveal();
         _cloneHotkey.Attach();
+        _liveHotkey.Pressed += () => _clones.LiveHotkey();
+        _liveHotkey.Attach();
         _writingHotkey.Pressed += ShowWritingCard;
         _writingHotkey.Attach();
         _icon.ToolTipText = "Heirloom Twin Box";
@@ -726,6 +729,7 @@ internal sealed class TrayController : IDisposable
         _stop.Cancel();
         _hotkey.Dispose();
         _cloneHotkey.Dispose();
+        _liveHotkey.Dispose();
         _writingHotkey.Dispose();
         _player.Dispose();
         _clones.Shutdown();
