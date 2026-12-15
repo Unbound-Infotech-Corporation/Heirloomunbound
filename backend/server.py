@@ -40,6 +40,7 @@ from routers import (
     assistants,
     clone_desk,
     clone_learning,
+    live_control,
     assist_live,
     auth,
     photo_story,
@@ -284,6 +285,7 @@ api_router.include_router(personas.router)
 api_router.include_router(assistants.router)
 api_router.include_router(clone_learning.router)
 api_router.include_router(clone_desk.router)
+api_router.include_router(live_control.router)
 api_router.include_router(caretaker.router)
 api_router.include_router(owner_style.router)
 api_router.include_router(assignments.router)

@@ -28,7 +28,8 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
                 <Button x:Name="ShowHistory" Content="History" Margin="0,0,8,0" Padding="10,4" Click="OnShowHistory" />
                 <Button x:Name="ShowLearned" Content="Learned" Margin="0,0,8,0" Padding="10,4" Click="OnShowLearned" />
-                <Button x:Name="ShowSources" Content="Sources" Padding="10,4" Click="OnShowSources" />
+                <Button x:Name="ShowSources" Content="Sources" Margin="0,0,8,0" Padding="10,4" Click="OnShowSources" />
+                <Button x:Name="ShowLive" Content="Live" Padding="10,4" Click="OnShowLive" />
             </StackPanel>
         </StackPanel>
         <Border x:Name="LearningPanel" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="10" MaxHeight="280"
@@ -80,6 +81,24 @@
                 </Grid>
             </ScrollViewer>
         </Border>
+        <Border x:Name="LivePanel" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="10" Visibility="Collapsed"
+                Background="#FF1C1A18" BorderBrush="#FFD4A373" BorderThickness="1" CornerRadius="6">
+            <StackPanel>
+                <TextBlock Foreground="#FFD4A373" FontWeight="SemiBold" Text="Live Control" />
+                <TextBlock x:Name="LiveStatus" Margin="0,4,0,6" Foreground="#FFF2EFE9" TextWrapping="Wrap"
+                           Text="Off. Turn it on to drive this PC. Frames and audio stay in memory." />
+                <WrapPanel Margin="0,0,0,6">
+                    <Button Content="Default" Padding="8,3" Margin="0,0,6,4" Click="OnLiveDefault" />
+                    <Button Content="Fastest" Padding="8,3" Margin="0,0,6,4" Click="OnLiveFast" />
+                    <Button Content="Slow" Padding="8,3" Margin="0,0,6,4" Click="OnLiveSlow" />
+                    <Button Content="Pause" Padding="8,3" Margin="0,0,6,4" Click="OnLivePause" />
+                    <Button Content="Resume" Padding="8,3" Margin="0,0,6,4" Click="OnLiveResume" />
+                    <Button Content="Approve" Padding="8,3" Margin="0,0,6,4" Click="OnLiveApprove" />
+                </WrapPanel>
+                <CheckBox x:Name="TeachMe" Content="Teach me" Foreground="#FFD4A373" Checked="OnTeach" Unchecked="OnTeach" />
+                <TextBlock x:Name="LiveSteps" Margin="0,6,0,0" Foreground="#FFA8A096" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
         <Border x:Name="ConfirmBar" DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="12" Visibility="Collapsed"
                 Background="#FF1C1A18" BorderBrush="#FF36322E" BorderThickness="1" CornerRadius="6">
             <StackPanel>
@@ -98,7 +117,8 @@
             <TextBox x:Name="Draft" AcceptsReturn="True" MinHeight="44" MaxHeight="96" Padding="8,6"
                      TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#FF1C1A18"
                      Foreground="#FFF2EFE9" BorderBrush="#FF36322E" CaretBrush="#FFD4A373"
-                     PreviewKeyDown="OnDraftKey" ToolTip="Enter sends. Shift+Enter starts a new line." />
+                     PreviewKeyDown="OnDraftKey" TextChanged="OnDraftChanged"
+                     ToolTip="Enter sends. Shift+Enter starts a new line. Live Control starts safe steps as you type." />
             <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Bottom">
                 <Button x:Name="Mic" Content="Mic" MinWidth="72" Padding="8,4" Margin="0,0,0,4"
                         PreviewMouseLeftButtonDown="OnMicDown" PreviewMouseLeftButtonUp="OnMicUp" Click="OnMicClick" />

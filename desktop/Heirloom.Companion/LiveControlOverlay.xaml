@@ -1,0 +1,15 @@
+<Window
+    x:Class="Heirloom.Companion.LiveControlOverlay"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    WindowStyle="None"
+    AllowsTransparency="True"
+    Background="Transparent"
+    Topmost="True"
+    ShowInTaskbar="False"
+    ShowActivated="False"
+    IsHitTestVisible="False"
+    ResizeMode="NoResize"
+    Title="Heirloom Live Control">
+    <Canvas x:Name="Stage" IsHitTestVisible="False" />
+</Window>

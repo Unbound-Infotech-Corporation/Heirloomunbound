@@ -3,6 +3,8 @@
 # emergentintegrations. Those are not needed for this suite and are not
 # installed in CI.
 pytest==9.1.1
+fastapi==0.110.1
+pydantic==2.13.4
 requests==2.34.2
 python-dotenv==1.2.2
 cryptography==49.0.0

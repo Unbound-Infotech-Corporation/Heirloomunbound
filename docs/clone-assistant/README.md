@@ -64,6 +64,10 @@ These are off until the clone's own switch is on.
 
 History, the questions it could not answer, and the 3 a.m. pass are in [self-learning.md](self-learning.md). Outside models stay off until you turn one on.
 
+## Live Control
+
+Driving the PC from the same window — screen stream, voice, overlay, and the safety stop — is in [live-control.md](live-control.md).
+
 ## What's left
 
 - ComfyUI is detected, not driven. There is no default graph.

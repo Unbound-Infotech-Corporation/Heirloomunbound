@@ -10,6 +10,7 @@ internal sealed class CloneMicCapture : IDisposable
     private WasapiCapture? _capture;
     private WaveFileWriter? _writer;
     private MemoryStream? _stream;
+    private Action<byte[]>? _onPcm;
 
     public bool Start()
     {
@@ -30,11 +31,33 @@ internal sealed class CloneMicCapture : IDisposable
         }
     }
 
+    public bool StartStream(Action<byte[]> onPcm)
+    {
+        Stop();
+        try
+        {
+            _onPcm = onPcm;
+            _capture = new WasapiCapture();
+            _capture.DataAvailable += OnStream;
+            _capture.StartRecording();
+            return true;
+        }
+        catch (Exception)
+        {
+            Stop();
+            return false;
+        }
+    }
+
+    public void StopStream() => Stop();
+
     public byte[] Stop()
     {
+        _onPcm = null;
         if (_capture is not null)
         {
             _capture.DataAvailable -= OnData;
+            _capture.DataAvailable -= OnStream;
             try
             {
                 _capture.StopRecording();
@@ -66,5 +89,17 @@ internal sealed class CloneMicCapture : IDisposable
     private void OnData(object? sender, WaveInEventArgs e)
     {
         _writer?.Write(e.Buffer, 0, e.BytesRecorded);
+    }
+
+    private void OnStream(object? sender, WaveInEventArgs e)
+    {
+        if (e.BytesRecorded <= 0 || _onPcm is null)
+        {
+            return;
+        }
+
+        var copy = new byte[e.BytesRecorded];
+        Buffer.BlockCopy(e.Buffer, 0, copy, 0, e.BytesRecorded);
+        _onPcm(copy);
     }
 }
