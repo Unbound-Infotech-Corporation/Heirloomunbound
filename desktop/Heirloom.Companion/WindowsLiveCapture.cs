@@ -7,7 +7,6 @@ using Vortice.DXGI;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
-using Windows.Graphics.Display;
 using WinRT;
 
 namespace Heirloom.Companion;
@@ -281,15 +280,7 @@ internal sealed class WindowsLiveCapture : IDisposable
             }
 
             var winrtDevice = MarshalInspectable<IDirect3DDevice>.FromAbi(graphics);
-            var displays = DisplayServices.FindAll();
-            if (displays is null || displays.Length == 0)
-            {
-                context.Dispose();
-                device.Dispose();
-                return null;
-            }
-
-            var item = GraphicsCaptureItem.TryCreateFromDisplayId(displays[0]);
+            var item = ItemForPrimaryMonitor();
             if (item is null)
             {
                 context.Dispose();
@@ -297,6 +288,7 @@ internal sealed class WindowsLiveCapture : IDisposable
                 return null;
             }
 
+            _ = minInterval;
             var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(
                 winrtDevice,
                 DirectXPixelFormat.B8G8R8A8UIntNormalized,
@@ -304,16 +296,6 @@ internal sealed class WindowsLiveCapture : IDisposable
                 item.Size);
             var session = pool.CreateCaptureSession(item);
             session.IsCursorCaptureEnabled = false;
-            try
-            {
-                session.IsBorderRequired = false;
-                session.MinUpdateInterval = minInterval;
-            }
-            catch
-            {
-                // Older builds omit the border and interval knobs. Capture still starts.
-            }
-
             session.StartCapture();
             return new WgcLoop(device, context, pool, session);
         }
@@ -368,5 +350,80 @@ internal sealed class WindowsLiveCapture : IDisposable
 
         [DllImport("d3d11.dll", EntryPoint = "CreateDirect3D11DeviceFromDXGIDevice", PreserveSig = true)]
         private static extern int CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgiDevice, out IntPtr graphicsDevice);
+
+        private static GraphicsCaptureItem? ItemForPrimaryMonitor()
+        {
+            var monitor = MonitorFromPoint(new POINT(), 1);
+            if (monitor == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            const string className = "Windows.Graphics.Capture.GraphicsCaptureItem";
+            if (WindowsCreateString(className, className.Length, out var name) < 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                var factoryId = new Guid("00000035-0000-0000-C000-000000000046");
+                if (RoGetActivationFactory(name, ref factoryId, out var factory) < 0 || factory == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                var interopId = new Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356");
+                var queried = Marshal.QueryInterface(factory, ref interopId, out var interop);
+                Marshal.Release(factory);
+                if (queried < 0 || interop == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    var itemId = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");
+                    var table = Marshal.ReadIntPtr(interop);
+                    var create = Marshal.GetDelegateForFunctionPointer<CreateForMonitor>(Marshal.ReadIntPtr(table, IntPtr.Size * 4));
+                    if (create(interop, monitor, ref itemId, out var item) < 0 || item == IntPtr.Zero)
+                    {
+                        return null;
+                    }
+
+                    return MarshalInspectable<GraphicsCaptureItem>.FromAbi(item);
+                }
+                finally
+                {
+                    Marshal.Release(interop);
+                }
+            }
+            finally
+            {
+                WindowsDeleteString(name);
+            }
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int CreateForMonitor(IntPtr self, IntPtr monitor, ref Guid iid, out IntPtr result);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+
+        [DllImport("combase.dll", PreserveSig = true)]
+        private static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)] string source, int length, out IntPtr hstring);
+
+        [DllImport("combase.dll")]
+        private static extern int WindowsDeleteString(IntPtr hstring);
+
+        [DllImport("combase.dll", PreserveSig = true)]
+        private static extern int RoGetActivationFactory(IntPtr activatableClassId, ref Guid iid, out IntPtr factory);
     }
 }
