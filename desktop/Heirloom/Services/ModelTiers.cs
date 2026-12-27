@@ -91,12 +91,30 @@ public static class ModelTiers
         return new HardwareEstimate(ram, vram, dedicated, line);
     }
 
+    private static HardwareEstimate? _cachedLocal;
+
     public static HardwareEstimate EstimateLocal(bool dedicated = false, bool probeGpu = true)
     {
+        if (!probeGpu && _cachedLocal is { } cached && cached.Dedicated == dedicated)
+        {
+            return cached;
+        }
+
         var ram = ReadRamGb();
         var vram = probeGpu ? ReadVramGb() : 0;
-        return Estimate(ram, vram, dedicated, $"{ram} GB RAM, {vram} GB GPU");
+        var estimate = Estimate(ram, vram, dedicated, $"{ram} GB RAM, {vram} GB GPU");
+        if (probeGpu)
+        {
+            _cachedLocal = estimate;
+        }
+
+        return estimate;
     }
+
+    public static HardwareEstimate CachedOrEstimate(bool dedicated = false) =>
+        _cachedLocal is { } cached && cached.Dedicated == dedicated
+            ? cached
+            : EstimateLocal(dedicated, probeGpu: false);
 
     public static string WantedDailyModel(string? selectedTier, HardwareEstimate hardware)
     {

@@ -389,6 +389,8 @@ public partial class ChatFirstViewModel : ObservableObject
             Hardware = hardware;
             RecommendedTier = ModelTiers.Recommend(hardware);
             ModelGuide = ModelTiers.TwinGuide(hardware);
+            OnPropertyChanged(nameof(Hardware));
+            OnPropertyChanged(nameof(RecommendedTier));
         }
         catch
         {
@@ -408,7 +410,7 @@ public partial class ChatFirstViewModel : ObservableObject
 
         CardOpen = false;
         ConfirmOpen = false;
-        FocusedDocumentId = id;
+        FocusedDocumentId = WorkstationMode ? "" : id;
         DocumentRequested?.Invoke(this, id);
     }
 
