@@ -18,6 +18,7 @@ from ai_disclosure import disclosure_enabled
 from lab_mode import box_mode_enabled, lab_mode_enabled
 from llm_provider import resolve_llm_provider
 from product_info import PRODUCT_VERSION
+from hardware_detect import detect_hardware
 from observer_store import status_public
 from presence_store import status_public as presence_status_public
 
@@ -95,12 +96,16 @@ def probe_local_chat(
     lowered = host.lower()
     if any(name in lowered for name in ("openai.com", "anthropic.com", "googleapis.com", "generativelanguage")):
         return {"ok": False, "model": name, "reply": "", "checked_at": moment.isoformat(), "error": "refusing a cloud model host"}
-    payload = json.dumps({
+    probe_body: dict[str, Any] = {
         "model": name,
         "messages": [{"role": "user", "content": "Reply with the single word pong."}],
         "stream": False,
         "options": {"temperature": 0, "num_predict": 8},
-    }).encode("utf-8")
+    }
+    lowered_model = name.lower()
+    if lowered_model.startswith("qwen3") or lowered_model.startswith("qwen4") or lowered_model.startswith("gpt-oss"):
+        probe_body["think"] = False
+    payload = json.dumps(probe_body).encode("utf-8")
     request = urllib.request.Request(
         f"{host}/api/chat",
         data=payload,
@@ -181,6 +186,15 @@ def health_payload(
     if model is not None:
         payload["model"] = model
     compute = _compute()
+    try:
+        hardware = detect_hardware()
+        compute = {
+            **compute,
+            "ram_gb": str(hardware.get("ram_gb") or 0),
+            "vram_gb": str(hardware.get("vram_gb") or 0),
+        }
+    except Exception:
+        pass
     if compute:
         payload["compute"] = compute
     try:

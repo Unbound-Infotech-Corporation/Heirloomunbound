@@ -679,6 +679,9 @@
                                         <TextBox
                                             PlaceholderText="Ask only what they left…"
                                             Style="{StaticResource StudioComposerField}"
+                                            AcceptsReturn="True"
+                                            TextWrapping="Wrap"
+                                            KeyDown="OnTwinComposerKeyDown"
                                             Text="{x:Bind ViewModel.Twin.Draft, Mode=TwoWay}" />
                                         <Button
                                             Grid.Column="1"
@@ -2644,9 +2647,13 @@
                         Style="{StaticResource StudioButtonQuiet}"
                         AutomationProperties.Name="Capabilities" />
                     <TextBox
+                        x:Name="ChatFirstComposer"
                         Grid.Column="1"
                         PlaceholderText="Ask your Twin, or say help me clone my voice…"
                         Style="{StaticResource StudioComposerField}"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                        KeyDown="OnTwinComposerKeyDown"
                         Text="{x:Bind ViewModel.Twin.Draft, Mode=TwoWay}" />
                     <controls:PttButton
                         Grid.Column="2"

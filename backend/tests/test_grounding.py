@@ -67,6 +67,55 @@ def test_model_classifier_catches_what_keywords_miss():
     assert plain.personal is False and plain.source == "model"
 
 
+def test_general_questions_skip_the_classifier():
+    async def broken(*args, **kwargs):
+        raise AssertionError("math, sky, and greetings must not need the model")
+
+    for text in (
+        "what is 17 + 25?",
+        "why the sky looks blue",
+        "Hello! How are you today?",
+    ):
+        found = _run(grounding.classify_turn(text, ask=broken))
+        assert found.personal is False, text
+        assert found.source == "task", text
+
+
+def test_classifier_payload_turns_thinking_off(monkeypatch):
+    seen = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"message": {"content": '{"personal": false}'}}
+
+    class FakeClient:
+        def __init__(self, timeout=None):
+            seen["timeout"] = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, json=None):
+            seen["url"] = url
+            seen["body"] = dict(json or {})
+            return FakeResponse()
+
+    monkeypatch.setenv("OLLAMA_TWIN_MODEL", "qwen4:35b-a3b")
+    monkeypatch.setattr(grounding.httpx, "AsyncClient", FakeClient)
+    answer = _run(grounding.ask_box_model("sys", "Message: hi", json_mode=True, num_predict=16, timeout=20))
+    assert "personal" in answer
+    assert seen["url"].endswith("/api/chat")
+    assert seen["body"]["think"] is False
+    assert seen["body"]["options"]["num_ctx"] == 8192
+    assert seen["body"]["options"]["num_predict"] == 16
+    assert seen["timeout"] == 20
+
+
 def test_classifier_errors_fail_closed():
     async def down(*args, **kwargs):
         raise RuntimeError("Ollama HTTP 500")

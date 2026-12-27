@@ -100,6 +100,28 @@ public sealed partial class MainPage : Page
         KeyboardAccelerators.Add(accel);
     }
 
+    private void OnTwinComposerKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter)
+        {
+            return;
+        }
+
+        var shift = Microsoft.UI.Input.InputKeyboardSource
+            .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (!ChatFirstCore.EnterSends(true, shift))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (ViewModel.Twin.SendCommand.CanExecute(null))
+        {
+            ViewModel.Twin.SendCommand.Execute(null);
+        }
+    }
+
     private void OnBoxPasswordChanged(object sender, RoutedEventArgs e)
     {
         if (sender is PasswordBox box)

@@ -30,7 +30,9 @@ def test_pro_studio_and_dedicated_scale_with_hardware():
     assert recommend_tier(100, 24)["id"] == "studio"
     assert recommend_tier(64, 48)["daily_model"] == "qwen3.5:122b-a10b"
     assert recommend_tier(128, 80)["id"] == "dedicated"
-    assert recommend_tier(32, 24, dedicated=True)["daily_model"] == "qwen3.5:397b-a17b"
+    assert recommend_tier(32, 24, dedicated=True)["daily_model"] == "qwen4:35b-a3b"
+    assert recommend_tier(64, 32, dedicated=True)["id"] == "pro"
+    assert recommend_tier(128, 80, dedicated=True)["daily_model"] == "qwen3.5:397b-a17b"
     assert "deepseek-v4-flash" in recommend_tier(128, 80)["models"]
 
 
@@ -44,4 +46,5 @@ def test_twin_guide_names_standard_floor():
     setup = setup_catalog()
     assert setup["model_tier_floor"] == "standard"
     assert setup["model_tiers"]["floor"] == "standard"
-    assert recommend_tier(16, 8, dedicated=True)["daily_model"] == "qwen3.5:397b-a17b"
+    assert recommend_tier(16, 8, dedicated=True)["daily_model"] == "qwen3.5:9b"
+    assert recommend_tier(64, 32)["id"] == "pro"

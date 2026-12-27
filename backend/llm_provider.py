@@ -1,10 +1,10 @@
 """Chat provider selection for the Twin Box and the existing cloud path.
 
-``HEIRLOOM_LLM_PROVIDER=ollama`` sends chat completions to Ollama's
-OpenAI-compatible endpoint (``/v1/chat/completions``). Unset, empty, and the
-existing names (``emergent``, ``anthropic``, ``openai``) keep the Emergent
-LlmChat path when this process is not a Twin Box. An unknown value also stays
-on that path so a typo cannot silently drop the cloud provider.
+``HEIRLOOM_LLM_PROVIDER=ollama`` sends chat completions to Ollama's native
+``/api/chat`` endpoint so ``think`` and ``options.num_ctx`` are honored.
+Unset, empty, and the existing names (``emergent``, ``anthropic``, ``openai``)
+keep the Emergent LlmChat path when this process is not a Twin Box. An unknown
+value also stays on that path so a typo cannot silently drop the cloud provider.
 
 ``HEIRLOOM_BOX`` forces the local Ollama service. Chat uses ``qwen2.5:14b``
 unless ``OLLAMA_TWIN_MODEL`` names another local tag. Vision uses
@@ -98,16 +98,33 @@ def is_cloud_choice(model: str = "", provider: str = "") -> bool:
     return any(marker in model_name for marker in _CLOUD_MODEL_MARKERS)
 
 
-def bigdeal_sampling(model: str) -> dict[str, Any]:
-    """Request shape for the BIGDEAL brain. The box qwen tag is unchanged.
+def thinking_qwen(model: str) -> bool:
+    """Qwen3, Qwen3.5, and Qwen4 think unless the request turns it off."""
+    name = (model or "").strip().lower()
+    return name.startswith("qwen3") or name.startswith("qwen4")
 
-    ``gpt-oss:120b`` thinks at ``low`` and stops at 2500 tokens. ``qwen3``
-    (the 32B stand-in when the 96GB card leaves) has thinking off.
+
+def ollama_num_ctx(raw: Optional[str] = None) -> int:
+    """Context that stays in VRAM on a 24–32 GB card. Override with ``OLLAMA_NUM_CTX``."""
+    text = raw if raw is not None else (os.environ.get("OLLAMA_NUM_CTX") or "8192")
+    try:
+        value = int(str(text).strip())
+    except (TypeError, ValueError):
+        value = 8192
+    return max(2048, min(value, 32768))
+
+
+def bigdeal_sampling(model: str) -> dict[str, Any]:
+    """Request shape for the local brain. The box qwen2.5 tag is unchanged.
+
+    ``gpt-oss:120b`` thinks at ``low`` and stops at 2500 tokens. Qwen3 / Qwen3.5
+    / Qwen4 default to thinking in Ollama; Twin turns keep thinking off so a
+    greeting does not burn a 20–120 s reasoning trace.
     """
     name = (model or "").strip().lower()
     if name.startswith("gpt-oss"):
         return {"think": "low", "num_predict": 2500}
-    if name.startswith("qwen3"):
+    if thinking_qwen(name):
         return {"think": False, "num_predict": 2500}
     return {}
 
@@ -203,13 +220,28 @@ def ollama_vision_model(raw: Optional[str] = None) -> str:
 
 
 def openai_chat_url(base_url: str) -> str:
-    """Ollama's OpenAI-compatible chat endpoint. Not the native ``/api/chat``."""
+    """Ollama's OpenAI-compatible chat endpoint. Prefer ``ollama_chat_url``."""
     base = (base_url or "").strip().rstrip("/")
     if not base:
         base = "http://127.0.0.1:11434"
     if base.endswith("/v1"):
         return f"{base}/chat/completions"
     return f"{base}/v1/chat/completions"
+
+
+def ollama_chat_url(base_url: str) -> str:
+    """Native Ollama chat. ``think`` and ``options.num_ctx`` work here.
+
+    ``/v1/chat/completions`` on Ollama 0.40 ignores ``think`` and ``num_ctx``,
+    which leaves Qwen4 on its default high thinking and can spill the model
+    off the GPU.
+    """
+    base = (base_url or "").strip().rstrip("/")
+    if not base:
+        base = "http://127.0.0.1:11434"
+    if base.endswith("/v1"):
+        base = base[:-3].rstrip("/")
+    return f"{base}/api/chat"
 
 
 def _as_int(value: Any) -> Optional[int]:
@@ -281,11 +313,17 @@ def parse_openai_chat(data: Mapping[str, Any]) -> ChatCompletion:
     text = visible_answer(message)
     usage = data.get("usage") if isinstance(data.get("usage"), Mapping) else {}
     model = data.get("model")
+    prompt_tokens = _as_int(usage.get("prompt_tokens"))
+    completion_tokens = _as_int(usage.get("completion_tokens"))
+    if prompt_tokens is None:
+        prompt_tokens = _as_int(data.get("prompt_eval_count"))
+    if completion_tokens is None:
+        completion_tokens = _as_int(data.get("eval_count"))
     return ChatCompletion(
         text=text,
         model=model.strip() if isinstance(model, str) else "",
-        prompt_tokens=_as_int(usage.get("prompt_tokens")),
-        completion_tokens=_as_int(usage.get("completion_tokens")),
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
         thinking=_message_thinking(message),
         done_reason=_done_reason(data, choice),
     )
@@ -356,7 +394,7 @@ async def complete_openai_chat(
     keep_alive: Optional[str] = None,
     allow_empty: bool = False,
 ) -> ChatCompletion:
-    """One non-streaming completion against Ollama's OpenAI-compatible API.
+    """One non-streaming completion against Ollama's native ``/api/chat``.
 
     Unless ``pin_host`` is set, a configured LAN brain is tried first and the
     box model is the fallback. Vision stays on the caller-supplied host.
@@ -379,12 +417,16 @@ async def complete_openai_chat(
     chosen_url = ollama_base_url(base_url)
     if pin_host and chosen_url.rstrip("/") != ollama_base_url(None).rstrip("/"):
         answer_name = "remote"
-    url = openai_chat_url(chosen_url)
+    url = ollama_chat_url(chosen_url)
+    options: dict[str, Any] = {
+        "temperature": 0.65,
+        "num_ctx": ollama_num_ctx(),
+    }
     body: dict[str, Any] = {
         "model": model_name,
         "messages": messages,
-        "temperature": 0.65,
         "stream": False,
+        "options": options,
     }
     sampling = bigdeal_sampling(model_name)
     if think is not None:
@@ -394,9 +436,7 @@ async def complete_openai_chat(
     if "think" in sampling:
         body["think"] = sampling["think"]
     if sampling.get("num_predict"):
-        limit = int(sampling["num_predict"])
-        body["max_tokens"] = limit
-        body["options"] = {"num_predict": limit}
+        options["num_predict"] = int(sampling["num_predict"])
     alive = BRAIN_KEEP_ALIVE if keep_alive is None else keep_alive
     if alive:
         body["keep_alive"] = alive
@@ -478,7 +518,7 @@ async def complete_text(
         return completed.text
     refuse_cloud("anthropic", "claude-sonnet-4-6", caller=session_id or "complete_text")
     from deps import EMERGENT_LLM_KEY
-    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    from emergent_compat import LlmChat, UserMessage
 
     chat = (
         LlmChat(
@@ -521,13 +561,17 @@ async def complete_vision(
             messages.append({"role": "system", "content": system})
         messages.append({
             "role": "user",
-            "content": [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{raw}"}},
-            ],
+            "content": prompt,
+            "images": [raw],
         })
-        url = openai_chat_url(ollama_base_url())
-        body = {"model": model_name, "messages": messages, "temperature": 0.2, "stream": False}
+        _ = mime
+        url = ollama_chat_url(ollama_base_url())
+        body = {
+            "model": model_name,
+            "messages": messages,
+            "stream": False,
+            "options": {"temperature": 0.2, "num_ctx": ollama_num_ctx()},
+        }
         send = poster or _default_poster
         data = await send(url, body, 120.0)
         completed = parse_openai_chat(data)
@@ -539,7 +583,7 @@ async def complete_vision(
         return completed.text
     refuse_cloud("anthropic", "claude-sonnet-4-6", caller=session_id or "complete_vision")
     from deps import EMERGENT_LLM_KEY
-    from emergentintegrations.llm.chat import ImageContent, LlmChat, StreamDone, TextDelta, UserMessage
+    from emergent_compat import ImageContent, LlmChat, StreamDone, TextDelta, UserMessage
 
     chat = (
         LlmChat(
@@ -621,7 +665,7 @@ def _patch_litellm() -> None:
 
 def _patch_llmchat() -> None:
     try:
-        from emergentintegrations.llm.chat import LlmChat
+        from emergent_compat import LlmChat
     except Exception:
         return
     original = getattr(LlmChat, "with_model", None)
@@ -638,17 +682,11 @@ def _patch_llmchat() -> None:
 
 def _patch_openai_speech() -> None:
     try:
-        from emergentintegrations.llm import openai as openai_llm
+        from emergent_compat import OpenAISpeechToText, OpenAITextToSpeech
     except Exception:
         return
-    for cls_name, method in (
-        ("OpenAISpeechToText", "transcribe"),
-        ("OpenAITextToSpeech", "generate_speech"),
-    ):
-        cls = getattr(openai_llm, cls_name, None)
-        if cls is None:
-            continue
-        _patch_attr(cls, method, f"{cls_name}.{method}")
+    _patch_attr(OpenAISpeechToText, "transcribe", "OpenAISpeechToText.transcribe")
+    _patch_attr(OpenAITextToSpeech, "generate_speech", "OpenAITextToSpeech.generate_speech")
 
 
 def _patch_sdk_init(module_name: str, class_name: str, provider: str) -> None:

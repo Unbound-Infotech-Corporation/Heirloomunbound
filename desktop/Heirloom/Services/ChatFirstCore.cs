@@ -174,6 +174,9 @@ public static class ChatFirstCore
         return null;
     }
 
+    /// <summary>Enter sends the sitting. Shift+Enter keeps a newline.</summary>
+    public static bool EnterSends(bool enterPressed, bool shiftHeld) => enterPressed && !shiftHeld;
+
     public static bool SameFlow(ChatFirstRoute menu, ChatFirstRoute language) =>
         menu.CapabilityId == language.CapabilityId
         && menu.Kind == language.Kind

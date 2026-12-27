@@ -19,6 +19,8 @@ import json
 import os
 import re
 import time
+
+import httpx
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
@@ -82,6 +84,16 @@ FALSE_PROMISE = re.compile(
     r"|\breminder (?:is )?(?:set|added|created|scheduled)\b"
 )
 
+_GENERAL_QUESTION = re.compile(
+    r"(?i)^\s*(?:"
+    r"what(?:'s| is| are)\s+\d|"
+    r"why\b|"
+    r"how\s+(?:do|does|did|can|is|are|was|were)\b|"
+    r"hello\b|hi\b|hey\b|"
+    r"thanks\b|thank you\b"
+    r")"
+)
+
 _REMINDER = re.compile(
     r"(?i)^\s*(?:hey[, ]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?"
     r"(?:remind me (?:to|about|that)|set (?:a|me a) reminder (?:to|for|about)|add a reminder (?:to|for|about))\s+(?P<rest>.+?)\s*[.!?]*\s*$"
@@ -143,9 +155,14 @@ async def ask_box_model(
     timeout: float = 20.0,
 ) -> str:
     """One call to the box's own Ollama. Not routed to Odysseus or any other host."""
-    import httpx
-
-    from llm_provider import ollama_base_url, ollama_model, refuse_cloud
+    from llm_provider import (
+        ollama_base_url,
+        ollama_chat_url,
+        ollama_model,
+        ollama_num_ctx,
+        refuse_cloud,
+        thinking_qwen,
+    )
 
     model = ollama_model(None)
     refuse_cloud("ollama", model, caller="grounding")
@@ -157,11 +174,18 @@ async def ask_box_model(
         ],
         "stream": False,
         "keep_alive": os.environ.get("OLLAMA_KEEP_ALIVE") or "30m",
-        "options": {"temperature": temperature, "num_predict": num_predict},
+        "options": {
+            "temperature": temperature,
+            "num_predict": num_predict,
+            "num_ctx": ollama_num_ctx(),
+        },
     }
+    # Classifier / verifier JSON must not spend the token budget on a hidden trace.
+    if thinking_qwen(model) or (model or "").strip().lower().startswith("gpt-oss"):
+        body["think"] = False
     if json_mode:
         body["format"] = "json"
-    url = ollama_base_url(None) + "/api/chat"
+    url = ollama_chat_url(ollama_base_url(None))
     async with httpx.AsyncClient(timeout=timeout) as client:
         response = await client.post(url, json=body)
     if response.status_code >= 400:
@@ -199,6 +223,8 @@ def is_obvious_task(text: str) -> bool:
             return True
     except Exception:  # noqa: BLE001
         pass
+    if _GENERAL_QUESTION.match(raw) and not re.search(r"(?i)\b(my|our|we|i|me)\b", raw):
+        return True
     return False
 
 

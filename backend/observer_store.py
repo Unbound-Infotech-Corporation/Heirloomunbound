@@ -1,7 +1,6 @@
 """Local observer files. Notes and short clips only. Never a raw stream."""
 from __future__ import annotations
 
-import fcntl
 import json
 import logging
 import os
@@ -11,6 +10,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
+
+from file_lock import lock_exclusive, unlock
 
 from observer_learn import (
     fingerprint,
@@ -213,10 +214,10 @@ class ObserverStore:
         handle = (self.root / ".store.lock").open("a+")
         self._held = True
         try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            lock_exclusive(handle)
             yield
         finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            unlock(handle)
             handle.close()
             self._held = False
 

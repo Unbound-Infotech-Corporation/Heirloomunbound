@@ -325,11 +325,14 @@ public static class VideoIntent
 
         var presetHit = Regex.Match(
             raw,
-            @"^(?:film|record)\s+(?:a\s+)?(?:video\s+)?(?:for\s+)?(?:my\s+)?(kids|children|life story|story|memory|greeting|hello)\b|^(?:make|create)\s+(?:a\s+)?video\s+(?:for\s+)?(?:my\s+)?(kids|children|life story|story|memory|greeting|hello)\b",
+            @"^film\s+(?:a\s+)?(?:video\s+)?(?:for\s+)?(?:my\s+)?(kids|children|life story|story|memory|greeting|hello)\b|^record\s+(?:a\s+)?video\s+(?:for\s+)?(?:my\s+)?(kids|children|life story|story|memory|greeting|hello)\b|^(?:make|create)\s+(?:a\s+)?video\s+(?:for\s+)?(?:my\s+)?(kids|children|life story|story|memory|greeting|hello)\b",
             RegexOptions.IgnoreCase);
         if (presetHit.Success)
         {
-            var key = (presetHit.Groups[1].Success ? presetHit.Groups[1].Value : presetHit.Groups[2].Value).ToLowerInvariant();
+            var key = (
+                presetHit.Groups[1].Success ? presetHit.Groups[1].Value
+                : presetHit.Groups[2].Success ? presetHit.Groups[2].Value
+                : presetHit.Groups[3].Value).ToLowerInvariant();
             var id = key is "kids" or "children" ? "kids" : key is "life story" or "story" ? "story" : key is "memory" ? "memory" : "greeting";
             intent = Film(id, VideoCatalog.ById(id).DefaultScript, false);
             return true;

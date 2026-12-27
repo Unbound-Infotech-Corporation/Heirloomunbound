@@ -4,7 +4,7 @@ import io
 import uuid
 from datetime import datetime, timezone
 
-from emergentintegrations.llm.openai import OpenAISpeechToText, OpenAITextToSpeech
+from emergent_compat import OpenAISpeechToText, OpenAITextToSpeech
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 

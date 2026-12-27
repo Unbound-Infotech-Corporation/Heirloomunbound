@@ -65,7 +65,7 @@ public partial class ModelsViewModel : ObservableObject
         VaultStatus = _host.Vault.Status;
         DiskLine = ReadDisk();
         var hardware = ModelTiers.EstimateLocal(
-            string.Equals(_host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase));
+            ModelTiers.WantsDedicatedTier(_host.Settings.Current.MachineRole, _host.Settings.Current.DedicatedConsent));
         HardwareLine = hardware.Detail;
         var recommended = ModelTiers.Recommend(hardware);
         QualityTier = string.IsNullOrWhiteSpace(_host.Settings.Current.ModelTier)

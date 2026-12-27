@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from emergentintegrations.llm.chat import LlmChat, UserMessage
+from emergent_compat import LlmChat, UserMessage
 
 from deps import EMERGENT_LLM_KEY, db
 import abilities as ab
