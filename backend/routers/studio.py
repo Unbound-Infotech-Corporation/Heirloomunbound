@@ -44,7 +44,7 @@ from studio_compute import (
     resolve_compute_device,
     user_compute,
 )
-from ollama_status import describe_ollama
+from ollama_status import describe_ollama, list_ollama_models, local_vision_status
 from studio_coach_vision import COACH_STEPS, classify_vendor_screen, observe_result
 from studio_setup import (
     build_twin_setup_progress,
@@ -467,17 +467,104 @@ def _ollama_status(probe: dict | None, companion: dict | None) -> dict:
     )
 
 
+def _vision_host_url(user: dict, probe: dict | None) -> str:
+    """Host that Share Screen / complete_vision will actually call."""
+    from llm_provider import ollama_base_url, prefer_local
+    from studio_compute import resolve_ollama_url
+
+    if prefer_local():
+        return ollama_base_url()
+    resolved = resolve_ollama_url(user)
+    if resolved:
+        return resolved
+    block = (probe or {}).get("ollama") if isinstance(probe, dict) else None
+    if isinstance(block, dict) and str(block.get("url") or "").strip():
+        return str(block.get("url") or "").strip().rstrip("/")
+    return ollama_base_url()
+
+
+def _probe_models_for_host(probe: dict | None, host: str) -> list[str]:
+    block = (probe or {}).get("ollama") if isinstance(probe, dict) else None
+    if not isinstance(block, dict):
+        return []
+    probe_url = str(block.get("url") or "").strip().rstrip("/")
+    if probe_url and host and probe_url != host.rstrip("/"):
+        return []
+    names: list[str] = []
+    for item in block.get("models") or []:
+        name = str(item.get("name") if isinstance(item, dict) else item or "").strip()
+        if name:
+            names.append(name)
+    return names
+
+
+def _local_vision_models(user: dict, probe: dict | None) -> list[str]:
+    """Installed tags on the same Ollama host that vision inference uses."""
+    host = _vision_host_url(user, probe)
+    live = list_ollama_models(host)
+    if live:
+        return live
+    return _probe_models_for_host(probe, host)
+
+
+def _vision_readiness(chosen_backend: str, user: dict, cloud: dict, companion: dict, probe: dict | None) -> dict:
+    """Local Share Screen vision wins over a missing hosted key."""
+    from llm_provider import ollama_vision_model, prefer_local
+
+    block = _ollama_status(probe, companion)
+    models = _local_vision_models(user, probe if isinstance(probe, dict) else companion)
+    local = local_vision_status(
+        models,
+        preferred=ollama_vision_model(),
+        ollama_ready=bool(block.get("ready")),
+        ollama_detail=str(block.get("detail") or ""),
+    )
+    pick = (chosen_backend or "auto").strip() or "auto"
+    if pick == "cloud_claude":
+        ready = _llm_available()
+        return {
+            "effective": "cloud_claude",
+            "ready": ready,
+            "detail": "Claude vision via hosted key" if ready else "No hosted vision key",
+            "model": "",
+        }
+    if local.get("ready"):
+        return {
+            "effective": "ollama",
+            "ready": True,
+            "detail": str(local.get("detail") or ""),
+            "model": str(local.get("model") or ""),
+        }
+    if pick == "ollama" or prefer_local():
+        return {
+            "effective": "ollama",
+            "ready": False,
+            "detail": str(local.get("detail") or block.get("detail") or "Ollama vision on dedicated PC"),
+            "model": "",
+        }
+    ready = _llm_available()
+    return {
+        "effective": "cloud_claude" if pick == "auto" else pick,
+        "ready": ready,
+        "detail": "Claude vision via hosted key" if ready else "No hosted vision key",
+        "model": "",
+    }
+
+
 def _feature_readiness(
     feature_id: str,
     chosen_backend: str,
     user: dict,
     cloud: dict,
     companion: dict,
+    *,
+    eff: dict | None = None,
 ) -> dict:
     """Whether the selected backend can run right now + what it resolves to."""
     probe = companion if companion.get("connected") else runtime_probe_from_user(user)
     probe = effective_runtime_probe(user, probe if isinstance(probe, dict) else None)
-    eff = effective_model_map(user, probe if isinstance(probe, dict) else None)
+    if not isinstance(eff, dict):
+        eff = effective_model_map(user, probe if isinstance(probe, dict) else None)
 
     if feature_id == "stt":
         effective = resolve_stt_backend({feature_id: chosen_backend, **eff}, probe)
@@ -488,7 +575,7 @@ def _feature_readiness(
             ready = _llm_available()
             detail = cloud.get("cloud_whisper", {}).get("detail") or "Cloud STT unavailable"
     elif feature_id == "tts":
-        effective = resolve_tts_backend(
+        effective = str(eff.get("tts") or "") or resolve_tts_backend(
             {feature_id: chosen_backend, **eff},
             probe,
             has_voice_clone=bool((user.get("elevenlabs_voice_id") or "").strip()),
@@ -525,14 +612,11 @@ def _feature_readiness(
             ready = _llm_available()
             detail = "Claude via hosted key" if ready else "No hosted LLM key — use Ollama locally"
     elif feature_id == "vision":
-        effective = eff.get("vision", chosen_backend)
-        if effective == "ollama":
-            block = _ollama_status(probe, companion)
-            ready = bool(block.get("ready"))
-            detail = block.get("detail") or "Ollama + llava on dedicated PC"
-        else:
-            ready = _llm_available()
-            detail = "Claude vision via hosted key" if ready else "No hosted vision key"
+        vision = _vision_readiness(chosen_backend, user, cloud, companion, probe if isinstance(probe, dict) else None)
+        effective = str(vision.get("effective") or chosen_backend)
+        ready = bool(vision.get("ready"))
+        detail = str(vision.get("detail") or "")
+        vision_model = str(vision.get("model") or "")
     elif feature_id == "avatar":
         effective = resolve_avatar_backend(
             {feature_id: chosen_backend, **eff},
@@ -556,6 +640,9 @@ def _feature_readiness(
         ready = True
         detail = ""
 
+    if feature_id != "vision":
+        vision_model = ""
+
     cred = None
     cred_backend = chosen_backend if chosen_backend != "auto" else effective
     if cred_backend in BACKEND_CREDENTIALS:
@@ -576,7 +663,7 @@ def _feature_readiness(
     else:
         credential = None
 
-    return {
+    payload = {
         "effective": effective,
         "ready": ready,
         "detail": detail,
@@ -594,6 +681,9 @@ def _feature_readiness(
         }
         and feature_id in {"stt", "tts", "twin", "vision", "avatar"},
     }
+    if feature_id == "vision" and vision_model:
+        payload["model"] = vision_model
+    return payload
 
 
 @router.get("/models")
@@ -606,6 +696,9 @@ async def get_models(user: dict = Depends(get_studio_user)):
     merged_probe = effective_runtime_probe(
         user, companion if companion.get("connected") else runtime_probe_from_user(user)
     )
+    # Resolve once. Each feature used to re-enter TTS routing and, on a Twin
+    # Box, log the expected cloud-speech refusal several times per GET.
+    eff = effective_model_map(user, merged_probe)
     features = []
     for spec in FEATURE_MODELS:
         backends = []
@@ -647,14 +740,19 @@ async def get_models(user: dict = Depends(get_studio_user)):
                     "credential_service": cred_meta["service"] if cred_meta else None,
                 }
             )
-        status = _feature_readiness(spec["id"], chosen[spec["id"]], user, cloud, companion)
+        status = _feature_readiness(
+            spec["id"], chosen[spec["id"]], user, cloud, companion, eff=eff
+        )
+        artifact = spec["local_artifact"]
+        if spec["id"] == "vision":
+            artifact = status.get("model") or artifact
         features.append(
             {
                 "id": spec["id"],
                 "label": spec["label"],
                 "purpose": spec["purpose"],
                 "selected": chosen[spec["id"]],
-                "local_artifact": spec["local_artifact"],
+                "local_artifact": artifact,
                 "backends": backends,
                 "status": status,
             }
@@ -662,7 +760,7 @@ async def get_models(user: dict = Depends(get_studio_user)):
     return {
         "features": features,
         "map": chosen,
-        "effective": effective_model_map(user, merged_probe),
+        "effective": eff,
         "companion": companion,
         "compute": compute,
         "compute_device_id": device.get("device_id") if device else None,

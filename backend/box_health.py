@@ -16,13 +16,14 @@ from typing import Any, Callable, Optional
 
 from ai_disclosure import disclosure_enabled
 from lab_mode import box_mode_enabled, lab_mode_enabled
-from llm_provider import resolve_llm_provider
+from llm_provider import BRAIN_KEEP_ALIVE, resolve_llm_provider
 from product_info import PRODUCT_VERSION
 from hardware_detect import detect_hardware
 from observer_store import status_public
 from presence_store import status_public as presence_status_public
 
 MODEL_FRESH_S = 180
+OLLAMA_TAGS_TIMEOUT_S = 2.0
 _PROBE_CACHE: dict[str, Any] = {"at": 0.0, "probe": None}
 
 
@@ -64,8 +65,45 @@ def assess_model_probe(probe: Optional[dict], *, now: Optional[datetime] = None,
     }
 
 
-def overall_status(*, observer: dict, model: Optional[dict], box: bool) -> str:
-    """No false green. Observer off is fine. A stale signal or a dead model is not."""
+def _warmup_view() -> dict[str, str]:
+    try:
+        from brain_council import warmup_status
+
+        row = warmup_status()
+    except Exception:
+        row = {"state": "idle", "model": "", "detail": ""}
+    return {
+        "state": str(row.get("state") or "idle"),
+        "model": str(row.get("model") or ""),
+        "detail": str(row.get("detail") or ""),
+    }
+
+
+def ollama_is_reachable(base_url: str, timeout: float = OLLAMA_TAGS_TIMEOUT_S) -> bool:
+    """Cheap tags check. Does not load or ping the chat model."""
+    host = (base_url or "").strip().rstrip("/")
+    if not host:
+        return False
+    request = urllib.request.Request(f"{host}/api/tags", method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return int(getattr(response, "status", 200) or 200) == 200
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return False
+
+
+def overall_status(
+    *,
+    observer: dict,
+    model: Optional[dict],
+    box: bool,
+    warmup: Optional[dict] = None,
+) -> str:
+    """No false green. Observer off is fine. A stale signal or a dead model is not.
+
+    A Twin Box that is still warming the local model is healthy: the 12s chat
+    probe is expected to miss while weights load from disk.
+    """
     if observer.get("enabled") and (
         str(observer.get("signal") or "") == "failing" or str(observer.get("unit") or "") == "failing"
     ):
@@ -73,6 +111,11 @@ def overall_status(*, observer: dict, model: Optional[dict], box: bool) -> str:
     if observer.get("enabled") and not observer.get("fresh"):
         return "degraded"
     if box:
+        warming = str((warmup or {}).get("state") or "") == "warming" and bool((model or {}).get("warming"))
+        if warming:
+            if model and model.get("ollama_down"):
+                return "degraded"
+            return "ok"
         if not model or not model.get("ok"):
             return "degraded"
     return "ok"
@@ -100,6 +143,7 @@ def probe_local_chat(
         "model": name,
         "messages": [{"role": "user", "content": "Reply with the single word pong."}],
         "stream": False,
+        "keep_alive": BRAIN_KEEP_ALIVE,
         "options": {"temperature": 0, "num_predict": 8},
     }
     lowered_model = name.lower()
@@ -135,15 +179,47 @@ def probe_local_chat(
     }
 
 
-def _cached_probe(box: bool, probe: Optional[Callable[[], dict]]) -> Optional[dict]:
+def _warming_probe(warmup: dict[str, str], *, now: Optional[datetime] = None) -> dict[str, Any]:
+    """Health must not wait on a cold chat load. Tags tell us if Ollama is up."""
+    from llm_provider import ollama_base_url, ollama_model
+
+    moment = now or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    host = ollama_base_url()
+    name = (warmup.get("model") or ollama_model() or "").strip()
+    reachable = ollama_is_reachable(host)
+    detail = warmup.get("detail") or "the local model is still warming up"
+    return {
+        "ok": False,
+        "warming": True,
+        "ollama_down": not reachable,
+        "model": name,
+        "reply": "",
+        "checked_at": moment.isoformat(),
+        "error": "Ollama is not answering" if not reachable else detail,
+    }
+
+
+def _cached_probe(
+    box: bool,
+    probe: Optional[Callable[[], dict]],
+    *,
+    warmup: Optional[dict] = None,
+    now: Optional[datetime] = None,
+) -> Optional[dict]:
     if probe is not None:
         return probe()
     if not box:
         return None
+    warming = warmup if isinstance(warmup, dict) else _warmup_view()
+    if str(warming.get("state") or "") == "warming":
+        return _warming_probe(warming, now=now)
     now_s = time.monotonic()
     cached = _PROBE_CACHE.get("probe")
     if isinstance(cached, dict) and now_s - float(_PROBE_CACHE.get("at") or 0) < 60:
-        return cached
+        if not cached.get("warming"):
+            return cached
     from llm_provider import ollama_base_url, ollama_model
 
     fresh = probe_local_chat(base_url=ollama_base_url(), model=ollama_model())
@@ -171,9 +247,16 @@ def health_payload(
 ) -> dict[str, object]:
     box = box_mode_enabled()
     observer = status_public(now=now)
-    model = assess_model_probe(_cached_probe(box, model_probe), now=now) if box else None
+    warmup = _warmup_view()
+    raw_probe = _cached_probe(box, model_probe, warmup=warmup, now=now) if box else None
+    model = assess_model_probe(raw_probe, now=now) if box else None
+    if model is not None and isinstance(raw_probe, dict) and raw_probe.get("warming"):
+        model["warming"] = True
+        model["ollama_down"] = bool(raw_probe.get("ollama_down"))
+        if raw_probe.get("error"):
+            model["error"] = str(raw_probe.get("error") or "")[:200]
     payload: dict[str, object] = {
-        "status": overall_status(observer=observer, model=model, box=box),
+        "status": overall_status(observer=observer, model=model, box=box, warmup=warmup),
         "app": "digital-heirloom",
         "version": PRODUCT_VERSION,
         "llm_provider": resolve_llm_provider(),
@@ -203,10 +286,5 @@ def health_payload(
         payload["brain"] = brain_status()
     except Exception:
         payload["brain"] = {"answered": "local", "remote_configured": False}
-    try:
-        from brain_council import warmup_status
-
-        payload["warmup"] = warmup_status()
-    except Exception:
-        payload["warmup"] = {"state": "idle", "model": "", "detail": ""}
+    payload["warmup"] = warmup
     return payload

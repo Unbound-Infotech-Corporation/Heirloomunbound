@@ -90,6 +90,20 @@ _FAMILY_WORD = re.compile(
     r"(?i)\b(?:mom|mother|mama|dad|father|papa|grandpa|grandma|grandfather|grandmother|"
     r"wife|husband|son|daughter|brother|sister|aunt|uncle|cousin)\b"
 )
+_PERSONAL_PRONOUN = re.compile(
+    r"(?i)\b(?:my|our|we|i|me|mine|us|his|her|their|you|your|yours|he|she|they|him|them)\b"
+)
+_GENERAL_QUESTION = re.compile(
+    r"(?i)^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
+    r"(?:why|how|what|who|when|where|which|explain|define|describe|is|are)\b"
+)
+_POLITE_YOU = re.compile(
+    r"(?i)^\s*(?:please\s+)?(?:can|could|would|will)\s+you\s+(?:please\s+)?"
+)
+_MEMORY_CUE = re.compile(
+    r"(?i)\b(?:remember|recall|grew up|grow up|childhood|used to|that summer|that year|"
+    r"growing up|back then)\b"
+)
 
 _REMINDER = re.compile(
     r"(?i)^\s*(?:hey[, ]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?"
@@ -230,6 +244,32 @@ def is_obvious_task(text: str) -> bool:
     return False
 
 
+def has_personal_cues(text: str) -> bool:
+    """Family, first-person, twin-address, or heir pronouns. Used when the classifier cannot answer."""
+    from memory_cards import asks_for_personal_memory
+
+    raw = " ".join((text or "").split())
+    if not raw:
+        return False
+    if asks_for_personal_memory(raw):
+        return True
+    if _FAMILY_WORD.search(raw) or _MEMORY_CUE.search(raw):
+        return True
+    # "Can you explain..." addresses the twin politely; that "you" is not a life cue.
+    checked = _POLITE_YOU.sub("", raw, count=1)
+    return bool(_PERSONAL_PRONOUN.search(checked))
+
+
+def is_obvious_general_knowledge(text: str) -> bool:
+    """Math or factual questions with no personal, family, or memory cue."""
+    raw = " ".join((text or "").split())
+    if not raw or has_personal_cues(raw):
+        return False
+    if _MATH_QUESTION.match(raw):
+        return True
+    return bool(_GENERAL_QUESTION.match(raw))
+
+
 async def classify_turn(text: str, *, ask: Optional[AskModel] = None) -> TurnClass:
     """Personal-memory turn or not. The keyword gate can only add, never remove."""
     from memory_cards import asks_for_personal_memory
@@ -259,6 +299,10 @@ async def classify_turn(text: str, *, ask: Optional[AskModel] = None) -> TurnCla
         return TurnClass(value, "model", ms=ms)
     except Exception as exc:  # noqa: BLE001
         ms = int((time.perf_counter() - started) * 1000)
+        # A cold or busy local model must not turn "why is the sky blue?" into a
+        # missing family memory. Everything else still fails closed.
+        if is_obvious_general_knowledge(raw):
+            return TurnClass(False, "fail-open-general", ms=ms, error=str(exc)[:200])
         return TurnClass(True, "fail-closed", ms=ms, error=str(exc)[:200])
 
 

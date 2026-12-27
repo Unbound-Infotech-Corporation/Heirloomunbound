@@ -98,9 +98,14 @@ def test_general_why_still_reaches_the_classifier():
     async def model(system, user, **kwargs):
         return json.dumps({"personal": False})
 
-    found = _run(grounding.classify_turn("why the sky looks blue", ask=model))
+    found = _run(grounding.classify_turn("why does the sky look blue?", ask=model))
     assert found.personal is False
     assert found.source == "model"
+    memory = _run(grounding.classify_turn("What happened that summer?", ask=model))
+    assert memory.source == "model"
+    assert grounding.is_obvious_general_knowledge("why does the sky look blue?") is True
+    assert grounding.is_obvious_general_knowledge("why did grandma leave") is False
+    assert grounding.is_obvious_general_knowledge("What happened that summer?") is False
 
 
 def test_classifier_payload_turns_thinking_off(monkeypatch):
@@ -149,6 +154,39 @@ def test_classifier_errors_fail_closed():
         found = _run(grounding.classify_turn("Tell me about grandpa.", ask=ask))
         assert found.personal is True
         assert found.source == "fail-closed"
+
+
+def test_classifier_timeout_does_not_refuse_general_knowledge():
+    async def timeout(*args, **kwargs):
+        raise TimeoutError("classifier timed out")
+
+    for text in (
+        "why does the sky look blue?",
+        "Is photosynthesis a chemical reaction?",
+        "Can you explain why the sky is blue?",
+        "Why do cats purr?",
+        "What happened at Pearl Harbor?",
+        "How do vaccines work?",
+    ):
+        found = _run(grounding.classify_turn(text, ask=timeout))
+        assert found.personal is False, text
+        assert found.source in {"fail-open-general", "task"}, text
+
+    personal = _run(grounding.classify_turn("Tell me about grandpa.", ask=timeout))
+    assert personal.personal is True
+    assert personal.source == "fail-closed"
+
+    twin = _run(grounding.classify_turn("What did you do after the war?", ask=timeout))
+    assert twin.personal is True
+    assert twin.source == "fail-closed"
+
+    heir = _run(grounding.classify_turn("Where did he grow up?", ask=timeout))
+    assert heir.personal is True
+    assert heir.source == "fail-closed"
+
+    vague = _run(grounding.classify_turn("What happened that summer?", ask=timeout))
+    assert vague.personal is True
+    assert vague.source == "fail-closed"
 
 
 def test_first_job_does_not_match_the_first_car_card():
@@ -464,6 +502,7 @@ def test_desktop_twin_turns_answer_life_questions_from_cards_only(monkeypatch):
     assert "Chevy Nova" in early["reply"] and early["why"]
 
     heir = grounding.TwinGuard({"user_id": "u1"}, "What was his first car?", audience="heir", ask=_personal_model)
+    assert grounding.is_obvious_general_knowledge("What was his first car?") is False
     assert _run(heir.short_circuit())["reply"] == grounding.HEIR_NO_MEMORY
 
 

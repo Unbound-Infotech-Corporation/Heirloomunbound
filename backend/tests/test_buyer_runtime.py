@@ -105,6 +105,7 @@ def test_background_preload_uses_the_local_model(monkeypatch):
     assert seen["base_url"] == "http://127.0.0.1:11434"
     assert seen["model"] == "qwen4:35b-a3b"
     assert seen["timeout"] == PRELOAD_TIMEOUT
+    assert seen["keep_alive"] == "30m"
     assert "192.168.0.60" not in seen["base_url"]
 
 
@@ -176,3 +177,4 @@ def test_warming_timeout_reports_warming_up(monkeypatch):
         asyncio.run(_run())
     assert "warming up" in str(raised.value)
     assert calls["n"] == 1
+    reset_warmup()
