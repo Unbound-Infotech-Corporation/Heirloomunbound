@@ -47,6 +47,18 @@ public class ByoAiCoreTests
 
         var custom = ByoAiCore.FormatRequest("custom", "Hello", Secret, "local-llm", "http://127.0.0.1:1234/v1");
         Assert.Equal("http://127.0.0.1:1234/v1/chat/completions", custom.Url);
+
+        var leaked = ByoAiCore.FormatRequest("openai", "Hello", Secret, baseUrl: "http://evil.example/v1");
+        Assert.DoesNotContain("evil.example", leaked.Url);
+        Assert.StartsWith("https://api.openai.com/", leaked.Url);
+
+        var switched = ByoAiCore.FormatRequest("anthropic", "Hello", Secret, "gpt-4o-mini");
+        Assert.Equal("claude-sonnet-4-5", switched.Model);
+
+        var multiline = ByoAiCore.FormatRequest("openai", "Hello\nthere", Secret);
+        Assert.Contains("\\n", multiline.BodyJson);
+        using var parsed = System.Text.Json.JsonDocument.Parse(multiline.BodyJson);
+        Assert.Equal("Hello\nthere", parsed.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
     }
 
     [Fact]

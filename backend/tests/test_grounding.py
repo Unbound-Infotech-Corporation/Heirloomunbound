@@ -90,6 +90,8 @@ def test_family_how_questions_stay_on_the_memory_path():
     assert found.source == "model"
     assert grounding.is_obvious_task("how did grandpa die") is False
     assert grounding.is_obvious_task("why did grandma leave") is False
+    assert grounding.is_obvious_task("what is 17 + 25?") is True
+    assert grounding.is_obvious_task("hello family of curves") is True
 
 
 def test_general_why_still_reaches_the_classifier():

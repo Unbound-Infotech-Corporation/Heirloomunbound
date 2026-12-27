@@ -38,6 +38,8 @@ public partial class ChatFirstViewModel : ObservableObject
     public ModelTier RecommendedTier { get; private set; }
     public string SittingGoal { get; set; } = "";
     public string LastTwinNote { get; set; } = "";
+    public string LastUserText { get; set; } = "";
+    public string ByoPrompt { get; set; } = "";
 
     public event EventHandler<ChatFirstRoute>? RouteApplied;
     public event EventHandler<string>? DocumentRequested;
@@ -143,6 +145,23 @@ public partial class ChatFirstViewModel : ObservableObject
     partial void OnByoAiProviderChanged(string value)
     {
         _host.Settings.Current.ByoAiProvider = value ?? "";
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            try
+            {
+                var chosen = ByoAiCore.NormalizeProvider(value);
+                ByoAiModel = ByoAiCore.ResolveModel(chosen, ByoAiModel);
+                if (chosen != "custom")
+                {
+                    ByoAiBaseUrl = "";
+                }
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // Keep the typed provider until it is a known name.
+            }
+        }
+
         _host.Settings.Save();
         RefreshByoHint();
     }
@@ -162,7 +181,6 @@ public partial class ChatFirstViewModel : ObservableObject
     partial void OnShareScreenOptInChanged(bool value)
     {
         _host.Settings.Current.ShareScreenOptIn = value;
-        _host.Settings.Current.AllowSeeScreen = value;
         _host.Settings.Save();
         if (!value)
         {
@@ -185,6 +203,11 @@ public partial class ChatFirstViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(SittingGoal) || ChatFirstCore.TryRoute(SittingGoal) is not null)
         {
             SittingGoal = string.IsNullOrWhiteSpace(LastTwinNote) ? "the task we just discussed" : LastTwinNote;
+        }
+
+        if (route.Kind == ChatFirstCore.KindByoAi)
+        {
+            ByoPrompt = "";
         }
 
         ApplyRoute(route);
@@ -217,6 +240,27 @@ public partial class ChatFirstViewModel : ObservableObject
         ConfirmOpen = false;
         _grokConfirmedThisTurn = false;
         _byoConfirmedThisTurn = false;
+
+        if (route.Kind == ChatFirstCore.KindShareScreen
+            && (ShareScreenCore.IsStopRequest(LastUserText) || SharingScreen && ShareScreenCore.IsStopRequest(route.TwinLead)))
+        {
+            StopSharing();
+            ConfirmOpen = false;
+            CardOpen = true;
+            CardLead = "Stopped sharing. I cannot see this screen.";
+            RouteApplied?.Invoke(this, route);
+            return;
+        }
+
+        if (route.Kind == ChatFirstCore.KindShareScreen && SharingScreen)
+        {
+            StopSharing();
+            ConfirmOpen = false;
+            CardOpen = true;
+            CardLead = "Stopped sharing. I cannot see this screen.";
+            RouteApplied?.Invoke(this, route);
+            return;
+        }
 
         if (route.NeedsConfirm)
         {
@@ -327,6 +371,11 @@ public partial class ChatFirstViewModel : ObservableObject
         LastTwinNote = lastTwinNote ?? "";
         var you = lines.Where(line => line.Role == "you").Select(line => line.Text).Where(text => !string.IsNullOrWhiteSpace(text)).ToList();
         var latest = you.LastOrDefault() ?? "";
+        LastUserText = latest;
+        if (route.Kind == ChatFirstCore.KindByoAi)
+        {
+            ByoPrompt = ByoAiCore.IsBareCue(latest) ? "" : latest;
+        }
         if (ChatFirstCore.TryRoute(latest) is not null)
         {
             SittingGoal = you.Count >= 2
@@ -443,10 +492,17 @@ public partial class ChatFirstViewModel : ObservableObject
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(ByoPrompt) || ChatFirstCore.TryRoute(ByoPrompt) is not null)
+            {
+                CardLead = "Type the question you want the other AI to see, then ask again. Nothing left this local Twin.";
+                CardOpen = true;
+                return;
+            }
+
             _byoConfirmedThisTurn = true;
             CardLead = plan.TwinLead;
             CardOpen = true;
-            ByoAskRequested?.Invoke(this, SittingGoal);
+            ByoAskRequested?.Invoke(this, ByoPrompt);
             return;
         }
 
@@ -488,6 +544,13 @@ public partial class ChatFirstViewModel : ObservableObject
         try
         {
             var name = ByoAiCore.NormalizeProvider(provider);
+            if (string.IsNullOrWhiteSpace(ByoAiKeyDraft))
+            {
+                CardLead = "Paste a key before saving. Remove key is the way to clear a stored key.";
+                CardOpen = true;
+                return;
+            }
+
             _host.Credentials.SaveByoKey(name, ByoAiKeyDraft);
             ByoAiKeyDraft = "";
             RefreshByoHint();

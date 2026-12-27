@@ -45,6 +45,17 @@ def may_capture(*, sharing: bool, confirmed: bool) -> bool:
     return bool(sharing and confirmed)
 
 
+def is_stop_request(text: str | None) -> bool:
+    raw = " ".join((text or "").strip().lower().split())
+    if not raw:
+        return False
+    return (
+        raw in {"stop sharing", "stop share screen", "stop sharing screen"}
+        or "stop sharing" in raw
+        or "stop share screen" in raw
+    )
+
+
 def may_send_capture_externally(*, sharing: bool, external_confirmed: bool) -> bool:
     """Screen captures never leave unless that specific external send is confirmed."""
     _ = sharing

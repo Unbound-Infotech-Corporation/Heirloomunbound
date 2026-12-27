@@ -106,7 +106,7 @@ async def ask_byo(body: AskBody, user: dict = Depends(get_current_user)):
         body.prompt,
         api_key=api_key,
         model=str(user.get("byo_ai_model") or ""),
-        base_url=str(user.get("byo_ai_base_url") or ""),
+        base_url=str(user.get("byo_ai_base_url") or "") if chosen == "custom" else "",
     )
     return {
         **decision,

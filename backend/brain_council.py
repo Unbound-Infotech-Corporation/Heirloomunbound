@@ -299,10 +299,10 @@ def is_load_timeout(exc: BaseException) -> bool:
     return "timed out" in text or "timeout" in text
 
 
-def describe_draft_error(exc: BaseException) -> str:
+def describe_draft_error(exc: BaseException, *, local: bool = True) -> str:
     """Honest text for a cold local load. TimeoutError stringifies to empty."""
     if is_load_timeout(exc):
-        if warmup_status().get("state") == "warming":
+        if local and warmup_status().get("state") == "warming":
             return WARMING_DETAIL
         return "the local model is still loading"
     text = str(exc).strip()
@@ -345,6 +345,18 @@ def preload_timeout() -> float:
             value = PRELOAD_TIMEOUT
         return max(draft_timeout(), value)
     return PRELOAD_TIMEOUT
+
+
+def _timeout_was_local(base_url: Optional[str]) -> bool:
+    from brain_route import last_answer
+
+    row = last_answer()
+    if str(row.get("name") or "") == "remote":
+        return False
+    url = (base_url or "").strip()
+    if url and "127.0.0.1" not in url and "localhost" not in url:
+        return False
+    return True
 
 
 def warmup_status() -> dict[str, Any]:
@@ -533,34 +545,20 @@ async def _single(
             keep_alive=BRAIN_KEEP_ALIVE,
         )
     except Exception as exc:
-        if is_load_timeout(exc) and warmup_status().get("state") == "warming":
-            try:
-                completed = await complete_openai_chat(
-                    messages,
-                    base_url=base_url,
-                    poster=poster,
-                    timeout=max(timeout, preload_timeout()),
-                    think=think,
-                    num_predict=num_predict,
-                    keep_alive=BRAIN_KEEP_ALIVE,
-                )
-                exc = None  # type: ignore[assignment]
-            except Exception as retry_exc:  # noqa: BLE001
-                completed = None
-                exc = retry_exc
-        else:
+        completed = None
+        local_timeout = is_load_timeout(exc) and _timeout_was_local(base_url)
+        if local_timeout and warmup_status().get("state") == "warming":
+            raise RuntimeError(describe_draft_error(exc, local=True)) from exc
+        try:
+            completed = await _box_after_remote(messages, poster=poster, timeout=timeout, exc=exc)
+        except Exception as second:  # noqa: BLE001
             completed = None
+            if is_load_timeout(second):
+                exc = second
         if completed is None:
-            try:
-                completed = await _box_after_remote(messages, poster=poster, timeout=timeout, exc=exc)
-            except Exception as second:  # noqa: BLE001
-                completed = None
-                if is_load_timeout(second):
-                    exc = second
-            if completed is None:
-                if is_load_timeout(exc):
-                    raise RuntimeError(describe_draft_error(exc)) from exc
-                raise
+            if is_load_timeout(exc):
+                raise RuntimeError(describe_draft_error(exc, local=_timeout_was_local(base_url))) from exc
+            raise
     from brain_route import last_answer
 
     row = last_answer()

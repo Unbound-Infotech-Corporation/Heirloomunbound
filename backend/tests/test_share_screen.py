@@ -36,9 +36,12 @@ def test_language_routes_share_screen():
     share = try_route("share my screen")
     see = try_route("can you see my screen")
     stop = try_route("stop sharing")
+    please = try_route("please stop sharing")
     assert share is not None and share["capability_id"] == "share-screen"
     assert see is not None and see["needs_confirm"] is True
     assert stop is not None and stop["capability_id"] == "share-screen"
+    assert stop["needs_confirm"] is False
+    assert please is not None and please["needs_confirm"] is False
 
 
 def test_captures_never_leave_without_external_confirm():

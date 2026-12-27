@@ -70,6 +70,24 @@ def key_field(provider: str) -> str:
     return KEY_FIELDS[normalize_provider(provider)]
 
 
+def resolve_model(provider: str, saved: str | None) -> str:
+    chosen = normalize_provider(provider)
+    model = (saved or "").strip()
+    if not model:
+        return DEFAULT_MODELS[chosen]
+    for other, default in DEFAULT_MODELS.items():
+        if other != chosen and default and model.lower() == default.lower():
+            return DEFAULT_MODELS[chosen]
+    return model
+
+
+def resolve_base_url(provider: str, saved: str | None) -> str:
+    chosen = normalize_provider(provider)
+    if chosen != "custom":
+        return DEFAULT_BASES[chosen]
+    return (saved or "").strip()
+
+
 def mask_status(stored: str) -> dict[str, Any]:
     hint = preview_key(stored) if stored else ""
     return {
@@ -160,10 +178,10 @@ def format_request(
     key = (api_key or "").strip()
     if not key:
         raise ValueError("That provider key is missing.")
-    model_name = (model or "").strip() or DEFAULT_MODELS[chosen]
+    model_name = resolve_model(chosen, model)
     if chosen == "custom" and not model_name:
         raise ValueError("Name the custom model.")
-    root = (base_url or "").strip() or DEFAULT_BASES[chosen]
+    root = resolve_base_url(chosen, base_url)
     if chosen == "custom" and not root:
         raise ValueError("Add the custom endpoint URL.")
     if chosen == "anthropic":

@@ -80,6 +80,16 @@ def test_provider_payloads_are_formatted_without_echoing_keys():
         base_url="http://127.0.0.1:1234/v1",
     )
     assert custom["url"] == "http://127.0.0.1:1234/v1/chat/completions"
+    leaked = format_request(
+        "openai",
+        "Hello",
+        api_key=SECRET,
+        base_url="http://evil.example/v1",
+    )
+    assert "evil.example" not in leaked["url"]
+    assert leaked["url"].startswith("https://api.openai.com/")
+    switched = format_request("anthropic", "Hello", api_key=SECRET, model="gpt-4o-mini")
+    assert switched["model"] == "claude-sonnet-4-5"
 
 
 def test_ask_uses_mocked_http_and_redacts_failures():

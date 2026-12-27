@@ -49,6 +49,44 @@ public static class ByoAiCore
         var other => throw UnknownProvider(other),
     };
 
+    public static string ResolveModel(string provider, string? saved)
+    {
+        var chosen = NormalizeProvider(provider);
+        var model = (saved ?? "").Trim();
+        if (model.Length == 0)
+        {
+            return DefaultModel(chosen);
+        }
+
+        foreach (var other in Providers)
+        {
+            if (other != chosen && string.Equals(model, DefaultModel(other), StringComparison.OrdinalIgnoreCase))
+            {
+                return DefaultModel(chosen);
+            }
+        }
+
+        return model;
+    }
+
+    public static string ResolveBaseUrl(string provider, string? saved)
+    {
+        var chosen = NormalizeProvider(provider);
+        if (chosen != "custom")
+        {
+            return chosen switch
+            {
+                "anthropic" => "https://api.anthropic.com",
+                "openai" => "https://api.openai.com/v1",
+                "xai" => "https://api.x.ai/v1",
+                "gemini" => "https://generativelanguage.googleapis.com/v1beta",
+                _ => "",
+            };
+        }
+
+        return (saved ?? "").Trim();
+    }
+
     public static ByoAiPlan Plan(bool optedIn, bool confirmed, bool configured)
     {
         if (!optedIn)
@@ -79,6 +117,13 @@ public static class ByoAiCore
 
     public static bool MayLeaveLocalTwin(bool optedIn, bool confirmed, bool configured) =>
         optedIn && confirmed && configured;
+
+    public static bool IsBareCue(string? text)
+    {
+        var normalized = ChatFirstCore.Normalize(text ?? "");
+        return normalized is "ask another ai" or "bring your own ai" or "use my openai key"
+            or "ask claude" or "ask grok" or "ask gemini" or "ask another ai byo";
+    }
 
     public static string MaskHint(string? secret)
     {
@@ -122,25 +167,13 @@ public static class ByoAiCore
             throw new ArgumentException("That provider key is missing.");
         }
 
-        var modelName = string.IsNullOrWhiteSpace(model) ? DefaultModel(chosen) : model.Trim();
+        var modelName = ResolveModel(chosen, model);
         if (chosen == "custom" && modelName.Length == 0)
         {
             throw new ArgumentException("Name the custom model.");
         }
 
-        var root = (baseUrl ?? "").Trim();
-        if (root.Length == 0)
-        {
-            root = chosen switch
-            {
-                "anthropic" => "https://api.anthropic.com",
-                "openai" => "https://api.openai.com/v1",
-                "xai" => "https://api.x.ai/v1",
-                "gemini" => "https://generativelanguage.googleapis.com/v1beta",
-                _ => "",
-            };
-        }
-
+        var root = ResolveBaseUrl(chosen, baseUrl);
         if (chosen == "custom" && root.Length == 0)
         {
             throw new ArgumentException("Add the custom endpoint URL.");
@@ -157,7 +190,7 @@ public static class ByoAiCore
                     ["anthropic-version"] = "2023-06-01",
                     ["content-type"] = "application/json",
                 },
-                "{\"model\":\"" + Escape(modelName) + "\",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":\"" + Escape(text) + "\"}]}",
+                "{\"model\":" + JsonString(modelName) + ",\"max_tokens\":1024,\"messages\":[{\"role\":\"user\",\"content\":" + JsonString(text) + "}]}",
                 modelName);
         }
 
@@ -171,7 +204,7 @@ public static class ByoAiCore
                     ["x-goog-api-key"] = key,
                     ["content-type"] = "application/json",
                 },
-                "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"" + Escape(text) + "\"}]}]}",
+                "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":" + JsonString(text) + "}]}]}",
                 modelName);
         }
 
@@ -183,7 +216,7 @@ public static class ByoAiCore
                 ["authorization"] = "Bearer " + key,
                 ["content-type"] = "application/json",
             },
-            "{\"model\":\"" + Escape(modelName) + "\",\"messages\":[{\"role\":\"user\",\"content\":\"" + Escape(text) + "\"}]}",
+            "{\"model\":" + JsonString(modelName) + ",\"messages\":[{\"role\":\"user\",\"content\":" + JsonString(text) + "}]}",
             modelName);
     }
 
@@ -199,8 +232,7 @@ public static class ByoAiCore
         return raw;
     }
 
-    private static string Escape(string text) =>
-        text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+    private static string JsonString(string text) => System.Text.Json.JsonSerializer.Serialize(text);
 
     private static ArgumentOutOfRangeException UnknownProvider(string provider) =>
         new(nameof(provider), provider, "Unknown Bring Your Own AI provider.");

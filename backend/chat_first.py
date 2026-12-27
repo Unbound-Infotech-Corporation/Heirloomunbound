@@ -7,6 +7,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from share_screen import is_stop_request
+
 GROUPS: tuple[dict[str, Any], ...] = (
     {
         "id": "story",
@@ -111,7 +113,7 @@ _PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("grok-bot", ("connect grok bot", "connect grok", "use grok bot")),
     ("cursor", ("hand this off to cursor", "open cursor", "handoff to cursor", "build an app in cursor", "cursor workstation")),
     ("byo-ai", ("ask another ai", "bring your own ai", "use my openai key", "ask claude", "ask grok", "ask gemini")),
-    ("share-screen", ("share my screen", "can you see my screen", "share screen", "look at my screen", "stop sharing")),
+    ("share-screen", ("share my screen", "can you see my screen", "share screen", "look at my screen", "stop sharing", "please stop sharing", "stop share screen")),
     ("voice", ("clone my voice", "help me clone my voice", "voice clone", "make a likeness", "voice and avatar")),
     ("story", ("tell my story", "help me tell my story", "interview me", "tell your story")),
     ("vault", ("record a memory", "open memory vault", "file a memory", "open the vault", "open archive")),
@@ -198,7 +200,11 @@ def try_route(text: str | None) -> dict[str, Any] | None:
                 item = item_by_id(capability_id)
                 if item is None:
                     return None
-                return _route(item, "language")
+                routed = _route(item, "language")
+                if capability_id == "share-screen" and is_stop_request(text):
+                        routed["needs_confirm"] = False
+                        routed["twin_lead"] = "Stopped sharing. I cannot see this screen."
+                return routed
     return None
 
 

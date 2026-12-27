@@ -533,13 +533,13 @@ public partial class StudioShellViewModel : ObservableObject
         var jpeg = _host.Screen.CaptureJpeg();
         if (jpeg.Length == 0)
         {
-            return "I could not capture this screen.";
+            return null;
         }
 
         await _host.Ollama.ProbeAsync().ConfigureAwait(true);
         var model = ShareScreenCore.PickVisionModel(_host.Ollama.Models) ?? "qwen2.5vl:7b";
         var seen = await _host.Ollama.CompleteVisionAsync(model, "Describe only what is visible on this screen.", jpeg).ConfigureAwait(true);
-        return string.IsNullOrWhiteSpace(seen) ? "I could not read this screen with the local vision model." : seen;
+        return string.IsNullOrWhiteSpace(seen) ? null : seen;
     }
 
     private async Task AskByoAsync(string prompt)
@@ -564,8 +564,12 @@ public partial class StudioShellViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(ChatFirst.ByoAiProvider) ? "openai" : ChatFirst.ByoAiProvider,
                 string.IsNullOrWhiteSpace(prompt) ? "Please help with the last sitting." : prompt,
                 key,
-                ChatFirst.ByoAiModel,
-                ChatFirst.ByoAiBaseUrl);
+                ByoAiCore.ResolveModel(
+                    string.IsNullOrWhiteSpace(ChatFirst.ByoAiProvider) ? "openai" : ChatFirst.ByoAiProvider,
+                    ChatFirst.ByoAiModel),
+                ByoAiCore.ResolveBaseUrl(
+                    string.IsNullOrWhiteSpace(ChatFirst.ByoAiProvider) ? "openai" : ChatFirst.ByoAiProvider,
+                    ChatFirst.ByoAiBaseUrl));
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
             using var message = new HttpRequestMessage(HttpMethod.Post, request.Url)
             {

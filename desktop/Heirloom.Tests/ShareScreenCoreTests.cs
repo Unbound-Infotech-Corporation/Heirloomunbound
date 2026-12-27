@@ -36,6 +36,10 @@ public class ShareScreenCoreTests
         Assert.True(share.NeedsConfirm);
         Assert.NotNull(see);
         Assert.Equal(ChatFirstCore.KindShareScreen, see!.Kind);
+        Assert.True(ShareScreenCore.IsStopRequest("please stop sharing"));
+        var stop = ChatFirstCore.TryRoute("please stop sharing");
+        Assert.NotNull(stop);
+        Assert.False(stop!.NeedsConfirm);
     }
 
     [Fact]

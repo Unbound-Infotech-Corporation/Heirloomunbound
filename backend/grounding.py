@@ -87,8 +87,8 @@ FALSE_PROMISE = re.compile(
 _MATH_QUESTION = re.compile(r"(?i)^\s*what(?:'s| is| are)\s+\d")
 _SMALL_TALK = re.compile(r"(?i)^\s*(?:hello|hi|hey|thanks|thank you)\b")
 _FAMILY_WORD = re.compile(
-    r"(?i)\b(?:mom|mother|mama|dad|father|papa|grand\w*|grandpa|grandma|"
-    r"wife|husband|son|daughter|brother|sister|aunt|uncle|cousin|family)\b"
+    r"(?i)\b(?:mom|mother|mama|dad|father|papa|grandpa|grandma|grandfather|grandmother|"
+    r"wife|husband|son|daughter|brother|sister|aunt|uncle|cousin)\b"
 )
 
 _REMINDER = re.compile(
@@ -220,11 +220,11 @@ def is_obvious_task(text: str) -> bool:
             return True
     except Exception:  # noqa: BLE001
         pass
+    if _MATH_QUESTION.match(raw):
+        return True
     # Family recall such as "how did grandpa die" must still reach the classifier.
     if _FAMILY_WORD.search(raw):
         return False
-    if _MATH_QUESTION.match(raw):
-        return True
     if _SMALL_TALK.match(raw) and not re.search(r"(?i)\b(my|our|we|i|me)\b", raw):
         return True
     return False

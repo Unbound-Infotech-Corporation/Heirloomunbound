@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from box_desktop import resolve_desktop_user
-from llm_provider import complete_vision
+from llm_provider import complete_vision, prefer_local
 from share_screen import local_vision_prompt, may_capture, may_send_capture_externally, plan_start
 
 router = APIRouter(prefix="/desktop", tags=["desktop-share-screen"])
@@ -37,6 +37,11 @@ async def desktop_see_screen(body: SeeScreenBody, ctx: dict = Depends(resolve_de
         raise HTTPException(
             status_code=403,
             detail="Screen captures stay on this computer until you confirm that send.",
+        )
+    if not prefer_local():
+        raise HTTPException(
+            status_code=503,
+            detail="Share Screen stays on this computer. Local vision is required.",
         )
     try:
         description = await complete_vision(

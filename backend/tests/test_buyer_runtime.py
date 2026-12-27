@@ -175,4 +175,4 @@ def test_warming_timeout_reports_warming_up(monkeypatch):
     with pytest.raises(RuntimeError) as raised:
         asyncio.run(_run())
     assert "warming up" in str(raised.value)
-    assert calls["n"] >= 2
+    assert calls["n"] == 1

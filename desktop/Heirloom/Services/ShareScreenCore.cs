@@ -55,6 +55,26 @@ public static class ShareScreenCore
 
     public static bool MayCapture(bool sharing, bool confirmed) => sharing && confirmed;
 
+    public static bool IsStopRequest(string? text)
+    {
+        var normalized = ChatFirstCore.Normalize(text ?? "");
+        if (normalized.Length == 0)
+        {
+            return false;
+        }
+
+        return normalized is "stop sharing" or "stop share screen" or "stop sharing screen"
+            || normalized.Contains(" stop sharing", StringComparison.Ordinal)
+            || normalized.StartsWith("stop sharing", StringComparison.Ordinal)
+            || normalized.Contains("stop share screen", StringComparison.Ordinal);
+    }
+
+    public static bool LooksLikeCaptureFailure(string? text)
+    {
+        var raw = (text ?? "").Trim();
+        return raw.StartsWith("I could not ", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool MaySendCaptureExternally(bool sharing, bool externalConfirmed)
     {
         _ = sharing;

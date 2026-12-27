@@ -616,7 +616,7 @@ public partial class TwinViewModel : ObservableObject
 
     private bool TryChatFirst(string text)
     {
-        if (ChatFirstCore.Normalize(text) is "stop sharing" or "stop share screen")
+        if (ShareScreenCore.IsStopRequest(text))
         {
             ClearNow();
             Lines.Add(new ChatLine("twin", "Stopped sharing. I cannot see this screen."));
@@ -771,12 +771,14 @@ public partial class TwinViewModel : ObservableObject
             return;
         }
 
+        var asked = text;
+        var localPrompt = text;
         if (ShareScreenActive?.Invoke() == true && CaptureScreenNoteAsync is not null)
         {
             var seen = await CaptureScreenNoteAsync().ConfigureAwait(true);
-            if (!string.IsNullOrWhiteSpace(seen))
+            if (!string.IsNullOrWhiteSpace(seen) && !ShareScreenCore.LooksLikeCaptureFailure(seen))
             {
-                text = ShareScreenCore.LocalVisionPrompt(text, seen);
+                localPrompt = ShareScreenCore.LocalVisionPrompt(asked, seen);
             }
         }
 
@@ -801,10 +803,10 @@ public partial class TwinViewModel : ObservableObject
             Persona,
             _host.Settings.Current.PersonalityNotes,
             _host.Settings.Current.ValuesNotes);
-        var pack = _host.Vault.BuildPack(text, core, grounded, audience);
+        var pack = _host.Vault.BuildPack(asked, core, grounded, audience);
         LastCitation = pack.CitationLine;
 
-        await FireMatchingSkillsAsync(text).ConfigureAwait(true);
+        await FireMatchingSkillsAsync(asked).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
 
         var styleBlock = "";
@@ -835,14 +837,14 @@ public partial class TwinViewModel : ObservableObject
                 }
             }
 
-            grief = TwinSafety.AssessGrief(text, turns);
+            grief = TwinSafety.AssessGrief(asked, turns);
             var turnBlock = TwinSafety.GriefTurnBlock(grief);
             if (!string.IsNullOrEmpty(turnBlock))
             {
                 system += "\n" + turnBlock;
             }
         }
-        var prompt = "THEY SAID:\n" + text;
+        var prompt = "THEY SAID:\n" + localPrompt;
 
         string? reply = null;
         if (TwinPrompt.MissApplies(audience, grounded, pack.HasPassages))
