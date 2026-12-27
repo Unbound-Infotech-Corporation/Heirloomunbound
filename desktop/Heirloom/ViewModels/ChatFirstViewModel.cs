@@ -22,8 +22,10 @@ public partial class ChatFirstViewModel : ObservableObject
         ModelGuide = ModelTiers.TwinGuide(Hardware);
         CursorStatus = ExternalBridgeCore.DetectCursor().Detail;
         RefreshChrome();
-        _ = RefreshHardwareAsync();
+        HardwareReady = RefreshHardwareAsync();
     }
+
+    public Task HardwareReady { get; }
 
     public IReadOnlyList<CapabilityGroup> Groups => ChatFirstCore.Groups;
     public HardwareEstimate Hardware { get; private set; }
@@ -109,7 +111,16 @@ public partial class ChatFirstViewModel : ObservableObject
 
     public ChatFirstRoute? TryRoute(string text) => ChatFirstCore.TryRoute(text);
 
-    public void ApplyMenu(string capabilityId) => ApplyRoute(ChatFirstCore.FromMenu(capabilityId));
+    public void ApplyMenu(string capabilityId)
+    {
+        var route = ChatFirstCore.FromMenu(capabilityId);
+        if (string.IsNullOrWhiteSpace(SittingGoal) || ChatFirstCore.TryRoute(SittingGoal) is not null)
+        {
+            SittingGoal = string.IsNullOrWhiteSpace(LastTwinNote) ? "the task we just discussed" : LastTwinNote;
+        }
+
+        ApplyRoute(route);
+    }
 
     public void ApplyRoute(ChatFirstRoute route)
     {
@@ -226,6 +237,27 @@ public partial class ChatFirstViewModel : ObservableObject
         ConfirmOpen = false;
     }
 
+    public void ClearFocus()
+    {
+        FocusedDocumentId = "";
+    }
+
+    public void CaptureSittingContext(IEnumerable<ChatLine> lines, string lastTwinNote, ChatFirstRoute route)
+    {
+        LastTwinNote = lastTwinNote ?? "";
+        var you = lines.Where(line => line.Role == "you").Select(line => line.Text).Where(text => !string.IsNullOrWhiteSpace(text)).ToList();
+        var latest = you.LastOrDefault() ?? "";
+        if (ChatFirstCore.TryRoute(latest) is not null)
+        {
+            SittingGoal = you.Count >= 2
+                ? you[^2]
+                : string.IsNullOrWhiteSpace(LastTwinNote) ? "the task we just discussed" : LastTwinNote;
+            return;
+        }
+
+        SittingGoal = string.IsNullOrWhiteSpace(latest) ? route.Cue : latest;
+    }
+
     [RelayCommand]
     public void ContinueCard()
     {
@@ -257,6 +289,7 @@ public partial class ChatFirstViewModel : ObservableObject
 
         if (!string.IsNullOrWhiteSpace(_active.DocumentId))
         {
+            CardOpen = false;
             TryFocusAndOpen(_active.DocumentId);
         }
     }
@@ -373,6 +406,8 @@ public partial class ChatFirstViewModel : ObservableObject
             return;
         }
 
+        CardOpen = false;
+        ConfirmOpen = false;
         FocusedDocumentId = id;
         DocumentRequested?.Invoke(this, id);
     }

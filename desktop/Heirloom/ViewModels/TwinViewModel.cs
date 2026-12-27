@@ -838,7 +838,11 @@ public partial class TwinViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(reply) && !remoteTwin)
             {
                 await _host.Ollama.ProbeAsync(cancellationToken).ConfigureAwait(true);
-                var model = ModelTiers.PickInstalled(_host.Ollama.Models, _host.Settings.Current.ModelTier)
+                var dedicated = string.Equals(_host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase);
+                var tier = string.IsNullOrWhiteSpace(_host.Settings.Current.ModelTier)
+                    ? ModelTiers.Recommend(ModelTiers.EstimateLocal(dedicated)).Id
+                    : _host.Settings.Current.ModelTier;
+                var model = ModelTiers.PickInstalled(_host.Ollama.Models, tier)
                     ?? _host.Ollama.ChatModel;
                 if (_host.Ollama.IsReachable && !string.IsNullOrWhiteSpace(model))
                 {

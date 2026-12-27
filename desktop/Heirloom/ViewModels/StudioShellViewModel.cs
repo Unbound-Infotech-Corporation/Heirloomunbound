@@ -90,11 +90,14 @@ public partial class StudioShellViewModel : ObservableObject
         Twin.VideoStudioRequested += (_, intent) => UiDispatch.Post(() => OpenVideoStudio(intent));
         Twin.ChatFirstRequested += (_, route) => UiDispatch.Post(() =>
         {
-            ChatFirst.SittingGoal = Twin.Lines.LastOrDefault(line => line.Role == "you")?.Text ?? route.Cue;
-            ChatFirst.LastTwinNote = Twin.LastOfferScript;
+            ChatFirst.CaptureSittingContext(Twin.Lines, Twin.LastOfferScript, route);
             ApplyChatFirstRoute(route);
         });
-        ChatFirst.RouteApplied += (_, route) => UiDispatch.Post(() => CueTwin(route));
+        ChatFirst.RouteApplied += (_, route) => UiDispatch.Post(() =>
+        {
+            ChatFirst.CaptureSittingContext(Twin.Lines, Twin.LastOfferScript, route);
+            CueTwin(route);
+        });
         ChatFirst.DocumentRequested += (_, id) => UiDispatch.Post(() => OpenDocument(id));
         ChatFirst.WorkstationChanged += (_, _) => UiDispatch.Post(() =>
         {
@@ -258,7 +261,7 @@ public partial class StudioShellViewModel : ObservableObject
         }
         else if (!ChatFirst.WorkstationMode && id == "twin")
         {
-            ChatFirst.BackToConversation();
+            ChatFirst.ClearFocus();
         }
 
         _open.Add(id);
@@ -472,8 +475,22 @@ public partial class StudioShellViewModel : ObservableObject
         ShowSplash = false;
         ShowFirstRun = !_host.Settings.Current.SetupComplete && !_host.Settings.Current.SetupSkipped;
         OpenDocument("twin");
-        Twin.OfferModelGuide(ChatFirst.ModelGuide);
+        _ = OfferHardwareGuideAsync();
         _ = SetupReminder.RefreshAsync();
+    }
+
+    private async Task OfferHardwareGuideAsync()
+    {
+        try
+        {
+            await ChatFirst.HardwareReady.ConfigureAwait(true);
+        }
+        catch
+        {
+            // Offer whatever guide is ready.
+        }
+
+        Twin.OfferModelGuide(ChatFirst.ModelGuide);
     }
 
     private void OpenDocumentFromChatFirst(string id) => OpenDocument(id);
@@ -497,7 +514,7 @@ public partial class StudioShellViewModel : ObservableObject
 
     private void CueTwin(ChatFirstRoute route)
     {
-        Twin.ReceiveCapabilityCue(route.TwinLead);
+        Twin.ReceiveCapabilityCue(ChatFirst.CardLead);
         StatusLine = ChatFirst.HeaderLine;
     }
 

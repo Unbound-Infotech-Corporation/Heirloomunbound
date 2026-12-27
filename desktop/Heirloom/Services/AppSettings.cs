@@ -74,7 +74,7 @@ public sealed class AppSettings
     public bool SourceAllowMail { get; set; }
     public bool SourceAllowMessages { get; set; }
     public bool WorkstationMode { get; set; }
-    public string ModelTier { get; set; } = "standard";
+    public string ModelTier { get; set; } = "";
     public bool GrokBotOptIn { get; set; }
     public bool CursorBridgeOptIn { get; set; }
 }

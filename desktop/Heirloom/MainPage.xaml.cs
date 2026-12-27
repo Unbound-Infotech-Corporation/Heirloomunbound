@@ -128,8 +128,8 @@ public sealed partial class MainPage : Page
     private void ApplyShellMode()
     {
         var workstation = ViewModel.ChatFirst.WorkstationMode;
-        var focused = !workstation && !string.IsNullOrWhiteSpace(ViewModel.ChatFirst.FocusedDocumentId);
-        var guided = ViewModel.ChatFirst.CardOpen || ViewModel.ChatFirst.ConfirmOpen;
+        var focused = !string.IsNullOrWhiteSpace(ViewModel.ChatFirst.FocusedDocumentId);
+        var guided = (ViewModel.ChatFirst.CardOpen || ViewModel.ChatFirst.ConfirmOpen) && !focused;
         ChatFirstMenuBar.Visibility = workstation ? Visibility.Collapsed : Visibility.Visible;
         WorkstationMenuBar.Visibility = workstation ? Visibility.Visible : Visibility.Collapsed;
         ChatFirstShell.Visibility = (!workstation && !focused) || guided ? Visibility.Visible : Visibility.Collapsed;

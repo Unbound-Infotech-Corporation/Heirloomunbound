@@ -50,6 +50,8 @@ public class ModelTiersTests
     {
         Assert.Equal("qwen4:35b-a3b", ModelTiers.PickInstalled(["qwen3.5:9b", "qwen4:35b-a3b"], "pro"));
         Assert.Equal("qwen3.5:122b-a10b", ModelTiers.WantedDailyModel("studio", ModelTiers.Estimate(16, 8)));
+        Assert.Equal("qwen4:35b-a3b", ModelTiers.WantedDailyModel("", ModelTiers.Estimate(32, 24)));
+        Assert.Equal("qwen3.5:9b", ModelTiers.WantedDailyModel("", ModelTiers.Estimate(16, 8)));
         Assert.Equal("qwen3.5:397b-a17b", ModelTiers.Recommend(ModelTiers.Estimate(16, 8, dedicated: true)).DailyModel);
     }
 }
