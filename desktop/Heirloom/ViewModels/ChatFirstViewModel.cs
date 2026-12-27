@@ -84,6 +84,7 @@ public partial class ChatFirstViewModel : ObservableObject
     private bool _byoConfirmedThisTurn;
     private bool _shareConfirmed;
     private bool _hydratingByo;
+    private int _byoTestGeneration;
 
     public Visibility ChatFirstVis => WorkstationMode || !string.IsNullOrWhiteSpace(FocusedDocumentId)
         ? Visibility.Collapsed
@@ -570,6 +571,8 @@ public partial class ChatFirstViewModel : ObservableObject
             _host.Credentials.SaveByoKey(name, ByoAiKeyDraft);
             ByoAiKeyDraft = "";
             RefreshByoHint();
+            _byoTestGeneration++;
+            ByoTestConfirmOpen = false;
             ByoTestStatus = "Key stored in Credential Locker. The Twin still asks before anything leaves.";
         }
         catch (Exception)
@@ -582,6 +585,7 @@ public partial class ChatFirstViewModel : ObservableObject
     public void TestByoKey()
     {
         RefreshByoHint();
+        _byoTestGeneration++;
         ByoTestConfirmOpen = false;
         if (!ByoAiOptIn)
         {
@@ -602,6 +606,7 @@ public partial class ChatFirstViewModel : ObservableObject
     [RelayCommand]
     public async Task ConfirmByoTestAsync()
     {
+        var generation = ++_byoTestGeneration;
         ByoTestConfirmOpen = false;
         var key = ReadByoKey();
         if (!ByoAiOptIn || string.IsNullOrWhiteSpace(key))
@@ -610,6 +615,7 @@ public partial class ChatFirstViewModel : ObservableObject
             return;
         }
 
+        ByoTestStatus = "Testing the connection…";
         try
         {
             var provider = string.IsNullOrWhiteSpace(ByoAiProvider) ? "openai" : ByoAiProvider;
@@ -635,6 +641,11 @@ public partial class ChatFirstViewModel : ObservableObject
             }
 
             using var response = await http.SendAsync(message).ConfigureAwait(true);
+            if (generation != _byoTestGeneration)
+            {
+                return;
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 ByoTestStatus = ByoAiCore.HumanHttpStatus((int)response.StatusCode);
@@ -645,6 +656,11 @@ public partial class ChatFirstViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (generation != _byoTestGeneration)
+            {
+                return;
+            }
+
             ByoTestStatus = ByoAiCore.HumanFault(ex.Message, key);
         }
     }
@@ -652,6 +668,7 @@ public partial class ChatFirstViewModel : ObservableObject
     [RelayCommand]
     public void DeclineByoTest()
     {
+        _byoTestGeneration++;
         ByoTestConfirmOpen = false;
         ByoTestStatus = "Cancelled. Nothing left this local Twin.";
     }
@@ -664,6 +681,9 @@ public partial class ChatFirstViewModel : ObservableObject
         {
             _host.Credentials.SaveByoKey(ByoAiCore.NormalizeProvider(provider), null);
             RefreshByoHint();
+            _byoTestGeneration++;
+            ByoTestConfirmOpen = false;
+            ByoTestStatus = "Key removed. Nothing left this local Twin.";
         }
         catch
         {
