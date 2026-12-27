@@ -160,13 +160,17 @@ def test_classifier_timeout_does_not_refuse_general_knowledge():
     async def timeout(*args, **kwargs):
         raise TimeoutError("classifier timed out")
 
-    found = _run(grounding.classify_turn("why does the sky look blue?", ask=timeout))
-    assert found.personal is False
-    assert found.source == "fail-open-general"
-
-    found = _run(grounding.classify_turn("Is photosynthesis a chemical reaction?", ask=timeout))
-    assert found.personal is False
-    assert found.source == "fail-open-general"
+    for text in (
+        "why does the sky look blue?",
+        "Is photosynthesis a chemical reaction?",
+        "Can you explain why the sky is blue?",
+        "Why do cats purr?",
+        "What happened at Pearl Harbor?",
+        "How do vaccines work?",
+    ):
+        found = _run(grounding.classify_turn(text, ask=timeout))
+        assert found.personal is False, text
+        assert found.source in {"fail-open-general", "task"}, text
 
     personal = _run(grounding.classify_turn("Tell me about grandpa.", ask=timeout))
     assert personal.personal is True

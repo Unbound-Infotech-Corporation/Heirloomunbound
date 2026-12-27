@@ -509,7 +509,7 @@ def _local_vision_models(user: dict, probe: dict | None) -> list[str]:
 
 def _vision_readiness(chosen_backend: str, user: dict, cloud: dict, companion: dict, probe: dict | None) -> dict:
     """Local Share Screen vision wins over a missing hosted key."""
-    from llm_provider import box_mode, ollama_vision_model
+    from llm_provider import ollama_vision_model, prefer_local
 
     block = _ollama_status(probe, companion)
     models = _local_vision_models(user, probe if isinstance(probe, dict) else companion)
@@ -535,7 +535,7 @@ def _vision_readiness(chosen_backend: str, user: dict, cloud: dict, companion: d
             "detail": str(local.get("detail") or ""),
             "model": str(local.get("model") or ""),
         }
-    if pick == "ollama" or box_mode():
+    if pick == "ollama" or prefer_local():
         return {
             "effective": "ollama",
             "ready": False,

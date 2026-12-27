@@ -97,18 +97,12 @@ _GENERAL_QUESTION = re.compile(
     r"(?i)^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
     r"(?:why|how|what|who|when|where|which|explain|define|describe|is|are)\b"
 )
-_LIFE_WORD = re.compile(
-    r"(?i)\b(?:car|cars|dog|dad|father|mom|mother|childhood|grew up|grow up|named|"
-    r"drive|drove|driven|family|brother|sister|wife|husband|son|daughter|born|"
-    r"wedding|hometown|job)\b"
+_POLITE_YOU = re.compile(
+    r"(?i)^\s*(?:please\s+)?(?:can|could|would|will)\s+you\s+(?:please\s+)?"
 )
 _MEMORY_CUE = re.compile(
-    r"(?i)\b(?:remember|recall|grew|lived|taught|happened|used to|childhood)\b"
-)
-_FACTUAL_CUE = re.compile(
-    r"(?i)\b(?:sky|blue|photosynthesis|capital|planet|earth|sun|moon|chemical|"
-    r"atom|gravity|ocean|rain|weather|science|percent|france|oxygen|water|"
-    r"light|rayleigh|scatter)\b"
+    r"(?i)\b(?:remember|recall|grew up|grow up|childhood|used to|that summer|that year|"
+    r"growing up|back then)\b"
 )
 
 _REMINDER = re.compile(
@@ -259,19 +253,21 @@ def has_personal_cues(text: str) -> bool:
         return False
     if asks_for_personal_memory(raw):
         return True
-    if _FAMILY_WORD.search(raw) or _LIFE_WORD.search(raw) or _MEMORY_CUE.search(raw):
+    if _FAMILY_WORD.search(raw) or _MEMORY_CUE.search(raw):
         return True
-    return bool(_PERSONAL_PRONOUN.search(raw))
+    # "Can you explain..." addresses the twin politely; that "you" is not a life cue.
+    checked = _POLITE_YOU.sub("", raw, count=1)
+    return bool(_PERSONAL_PRONOUN.search(checked))
 
 
 def is_obvious_general_knowledge(text: str) -> bool:
-    """Math or world-fact questions with no personal, family, or memory cue."""
+    """Math or factual questions with no personal, family, or memory cue."""
     raw = " ".join((text or "").split())
     if not raw or has_personal_cues(raw):
         return False
     if _MATH_QUESTION.match(raw):
         return True
-    return bool(_GENERAL_QUESTION.match(raw) and _FACTUAL_CUE.search(raw))
+    return bool(_GENERAL_QUESTION.match(raw))
 
 
 async def classify_turn(text: str, *, ask: Optional[AskModel] = None) -> TurnClass:

@@ -141,7 +141,7 @@ def test_studio_models_source_reports_local_vision_not_hosted_key():
     assert "pick_local_vision_model" in studio or "_local_vision_models" in studio
     assert "_vision_host_url" in studio
     assert "No hosted vision key" in studio
-    assert "if pick == \"ollama\" or box_mode():" in studio
+    assert "if pick == \"ollama\" or prefer_local():" in studio
     assert '"local_artifact": "llava"' not in defaults
     assert "Ollama vision (llava)" not in defaults
 
