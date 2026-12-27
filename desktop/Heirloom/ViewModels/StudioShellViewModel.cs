@@ -257,6 +257,7 @@ public partial class StudioShellViewModel : ObservableObject
 
         if (!ChatFirst.WorkstationMode && id != "twin")
         {
+            ChatFirst.DismissGuidance();
             ChatFirst.FocusDocument(id);
         }
         else if (!ChatFirst.WorkstationMode && id == "twin")

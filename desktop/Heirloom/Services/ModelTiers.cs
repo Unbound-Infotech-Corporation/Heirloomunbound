@@ -91,30 +91,142 @@ public static class ModelTiers
         return new HardwareEstimate(ram, vram, dedicated, line);
     }
 
-    private static HardwareEstimate? _cachedLocal;
+    private static readonly object CacheGate = new();
+    private static int? _cachedVramGb;
+    private static int _zeroVramMisses;
+    private static Task<int>? _inFlightProbe;
+
+    internal static Func<int>? VramReaderForTests { get; set; }
+
+    public static bool HasCachedHardware
+    {
+        get
+        {
+            lock (CacheGate)
+            {
+                return _cachedVramGb is not null;
+            }
+        }
+    }
 
     public static HardwareEstimate EstimateLocal(bool dedicated = false, bool probeGpu = true)
     {
-        if (!probeGpu && _cachedLocal is { } cached && cached.Dedicated == dedicated)
-        {
-            return cached;
-        }
-
         var ram = ReadRamGb();
-        var vram = probeGpu ? ReadVramGb() : 0;
-        var estimate = Estimate(ram, vram, dedicated, $"{ram} GB RAM, {vram} GB GPU");
-        if (probeGpu)
+        int vram;
+        if (!probeGpu)
         {
-            _cachedLocal = estimate;
+            vram = CachedVramOrZero();
+        }
+        else if (TryReadCachedVram(out vram))
+        {
+            // Reuse a successful measurement, or a confirmed empty GPU after retry.
+        }
+        else
+        {
+            vram = ProbeAndRemember();
         }
 
-        return estimate;
+        return Estimate(ram, vram, dedicated, $"{ram} GB RAM, {vram} GB GPU");
     }
 
-    public static HardwareEstimate CachedOrEstimate(bool dedicated = false) =>
-        _cachedLocal is { } cached && cached.Dedicated == dedicated
-            ? cached
-            : EstimateLocal(dedicated, probeGpu: false);
+    public static HardwareEstimate CachedOrEstimate(bool dedicated = false)
+    {
+        var ram = ReadRamGb();
+        var vram = CachedVramOrZero();
+        return Estimate(ram, vram, dedicated, $"{ram} GB RAM, {vram} GB GPU");
+    }
+
+    public static async Task<HardwareEstimate> EnsureLocalAsync(bool dedicated = false)
+    {
+        Task<int>? pending;
+        lock (CacheGate)
+        {
+            if (_cachedVramGb is not null)
+            {
+                pending = null;
+            }
+            else
+            {
+                _inFlightProbe ??= Task.Run(ProbeAndRemember);
+                pending = _inFlightProbe;
+            }
+        }
+
+        if (pending is not null)
+        {
+            await pending.ConfigureAwait(false);
+        }
+
+        if (!HasCachedHardware)
+        {
+            await Task.Run(() => EstimateLocal(dedicated)).ConfigureAwait(false);
+        }
+
+        return CachedOrEstimate(dedicated);
+    }
+
+    internal static void ResetCacheForTests()
+    {
+        lock (CacheGate)
+        {
+            _cachedVramGb = null;
+            _zeroVramMisses = 0;
+            _inFlightProbe = null;
+        }
+
+        VramReaderForTests = null;
+    }
+
+    private static int CachedVramOrZero()
+    {
+        lock (CacheGate)
+        {
+            return _cachedVramGb ?? 0;
+        }
+    }
+
+    private static bool TryReadCachedVram(out int vram)
+    {
+        lock (CacheGate)
+        {
+            if (_cachedVramGb is { } cached)
+            {
+                vram = cached;
+                return true;
+            }
+        }
+
+        vram = 0;
+        return false;
+    }
+
+    private static int ProbeAndRemember()
+    {
+        var measured = ReadVramGb();
+        lock (CacheGate)
+        {
+            if (measured > 0)
+            {
+                _cachedVramGb = measured;
+                _zeroVramMisses = 0;
+            }
+            else if (_cachedVramGb is > 0)
+            {
+                measured = _cachedVramGb.Value;
+            }
+            else
+            {
+                _zeroVramMisses++;
+                if (_zeroVramMisses >= 2)
+                {
+                    _cachedVramGb = 0;
+                }
+            }
+
+            _inFlightProbe = null;
+            return _cachedVramGb ?? measured;
+        }
+    }
 
     public static string WantedDailyModel(string? selectedTier, HardwareEstimate hardware)
     {
@@ -275,6 +387,11 @@ public static class ModelTiers
 
     private static int ReadVramGb()
     {
+        if (VramReaderForTests is { } reader)
+        {
+            return Math.Max(0, reader());
+        }
+
         var nvidia = ReadNvidiaVramGb();
         if (nvidia > 0)
         {

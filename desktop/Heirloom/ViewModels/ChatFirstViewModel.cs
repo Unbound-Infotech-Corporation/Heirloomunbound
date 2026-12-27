@@ -242,6 +242,13 @@ public partial class ChatFirstViewModel : ObservableObject
         FocusedDocumentId = "";
     }
 
+    public void DismissGuidance()
+    {
+        CardOpen = false;
+        ConfirmOpen = false;
+        CapabilitiesOpen = false;
+    }
+
     public void CaptureSittingContext(IEnumerable<ChatLine> lines, string lastTwinNote, ChatFirstRoute route)
     {
         LastTwinNote = lastTwinNote ?? "";
@@ -385,7 +392,7 @@ public partial class ChatFirstViewModel : ObservableObject
         try
         {
             var dedicated = string.Equals(_host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase);
-            var hardware = await Task.Run(() => ModelTiers.EstimateLocal(dedicated)).ConfigureAwait(true);
+            var hardware = await ModelTiers.EnsureLocalAsync(dedicated).ConfigureAwait(true);
             Hardware = hardware;
             RecommendedTier = ModelTiers.Recommend(hardware);
             ModelGuide = ModelTiers.TwinGuide(hardware);

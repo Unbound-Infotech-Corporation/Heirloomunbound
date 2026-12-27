@@ -46,6 +46,76 @@ public class ModelTiersTests
     }
 
     [Fact]
+    public void Cached_vram_survives_a_machine_role_change()
+    {
+        ModelTiers.ResetCacheForTests();
+        ModelTiers.VramReaderForTests = () => 24;
+        try
+        {
+            var probed = ModelTiers.EstimateLocal(dedicated: true);
+            Assert.Equal(24, probed.VramGb);
+            Assert.True(probed.Dedicated);
+
+            var daily = ModelTiers.CachedOrEstimate(dedicated: false);
+            Assert.Equal(24, daily.VramGb);
+            Assert.False(daily.Dedicated);
+            Assert.Equal("pro", ModelTiers.Recommend(daily).Id);
+        }
+        finally
+        {
+            ModelTiers.ResetCacheForTests();
+        }
+    }
+
+    [Fact]
+    public void Failed_gpu_probe_is_not_frozen_for_the_session()
+    {
+        ModelTiers.ResetCacheForTests();
+        var reads = 0;
+        ModelTiers.VramReaderForTests = () =>
+        {
+            reads++;
+            return reads == 1 ? 0 : 32;
+        };
+        try
+        {
+            var first = ModelTiers.EstimateLocal();
+            Assert.Equal(0, first.VramGb);
+            Assert.False(ModelTiers.HasCachedHardware);
+
+            var cached = ModelTiers.CachedOrEstimate();
+            Assert.Equal(0, cached.VramGb);
+
+            var retry = ModelTiers.EstimateLocal();
+            Assert.Equal(32, retry.VramGb);
+            Assert.True(ModelTiers.HasCachedHardware);
+            Assert.Equal(32, ModelTiers.CachedOrEstimate().VramGb);
+        }
+        finally
+        {
+            ModelTiers.ResetCacheForTests();
+        }
+    }
+
+    [Fact]
+    public async Task Ensure_local_waits_for_the_gpu_probe()
+    {
+        ModelTiers.ResetCacheForTests();
+        ModelTiers.VramReaderForTests = () => 24;
+        try
+        {
+            Assert.Equal(0, ModelTiers.CachedOrEstimate().VramGb);
+            var hardware = await ModelTiers.EnsureLocalAsync();
+            Assert.Equal(24, hardware.VramGb);
+            Assert.Equal("pro", ModelTiers.Recommend(hardware).Id);
+        }
+        finally
+        {
+            ModelTiers.ResetCacheForTests();
+        }
+    }
+
+    [Fact]
     public void Selected_tier_picks_the_installed_daily_model()
     {
         Assert.Equal("qwen4:35b-a3b", ModelTiers.PickInstalled(["qwen3.5:9b", "qwen4:35b-a3b"], "pro"));

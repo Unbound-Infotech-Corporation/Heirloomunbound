@@ -132,7 +132,9 @@ public sealed partial class MainPage : Page
         var guided = ViewModel.ChatFirst.CardOpen || ViewModel.ChatFirst.ConfirmOpen;
         ChatFirstMenuBar.Visibility = workstation ? Visibility.Collapsed : Visibility.Visible;
         WorkstationMenuBar.Visibility = workstation ? Visibility.Visible : Visibility.Collapsed;
-        ChatFirstShell.Visibility = (!workstation && !focused) || guided ? Visibility.Visible : Visibility.Collapsed;
+        ChatFirstShell.Visibility = workstation
+            ? (guided ? Visibility.Visible : Visibility.Collapsed)
+            : (focused ? Visibility.Collapsed : Visibility.Visible);
         StudioBody.Visibility = workstation || focused ? Visibility.Visible : Visibility.Collapsed;
         BackToChatButton.Visibility = focused ? Visibility.Visible : Visibility.Collapsed;
         if (!workstation)
