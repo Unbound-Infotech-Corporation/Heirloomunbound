@@ -56,6 +56,8 @@ export default function ModelsStudio() {
   const companion = catalog.companion || {};
   const features = catalog.features || [];
   const readyCount = features.filter((f) => f.status?.ready).length;
+  const tiers = catalog.model_tiers?.tiers || [];
+  const recommended = catalog.model_tiers?.recommended || "standard";
 
   const featureTabs = features.map((feat) => ({
     id: feat.id,
@@ -156,7 +158,26 @@ export default function ModelsStudio() {
               right here — only for that feature. Use <strong>Test this feature</strong> to confirm
               it works before talking to your twin. First-time disk, phone pairing, and vendor email
               live in <a href="/setup">First-run setup</a> (Small / Medium / Large / Dedicated PC).
+              Heirloom Unbound keeps Standard as the talking-mind quality floor.
             </p>
+
+            {tiers.length > 0 ? (
+              <div className="studio-probe-grid" data-testid="models-quality-tiers">
+                {tiers.map((tier) => (
+                  <div
+                    key={tier.id}
+                    className={`studio-probe-card ${tier.id === recommended ? "is-ready" : ""}`}
+                    data-testid={`models-tier-${tier.id}`}
+                  >
+                    <dt>{tier.label}</dt>
+                    <dd>{tier.daily_model}</dd>
+                    <span className="studio-probe-card-state">
+                      {tier.id === "standard" ? "Quality floor" : tier.id === recommended ? "Recommended" : "Scales up"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
             <div className="studio-probe-grid">
               {features.map((f) => (

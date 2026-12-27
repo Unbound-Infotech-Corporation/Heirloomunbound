@@ -19,6 +19,7 @@ public partial class ModelsViewModel : ObservableObject
     }
 
     public IReadOnlyList<DiskProfile> Profiles => DiskProfiles.All;
+    public IReadOnlyList<ModelTier> QualityTiers => ModelTiers.All;
 
     [ObservableProperty] private string _whisperStatus = "";
     [ObservableProperty] private string _ollamaStatus = "";
@@ -39,6 +40,9 @@ public partial class ModelsViewModel : ObservableObject
     [ObservableProperty] private bool _odysseusDeepResearch;
     [ObservableProperty] private string _odysseusUrl = "";
     [ObservableProperty] private string _odysseusToken = "";
+    [ObservableProperty] private string _qualityTier = "standard";
+    [ObservableProperty] private string _qualityGuide = "";
+    [ObservableProperty] private string _hardwareLine = "";
 
     partial void OnComputeTargetChanged(string value)
     {
@@ -60,6 +64,14 @@ public partial class ModelsViewModel : ObservableObject
         OllamaStatus = SetupCopy.FriendlyLine(_host.Ollama.Status);
         VaultStatus = _host.Vault.Status;
         DiskLine = ReadDisk();
+        var hardware = ModelTiers.EstimateLocal(
+            string.Equals(_host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase));
+        HardwareLine = hardware.Detail;
+        var recommended = ModelTiers.Recommend(hardware);
+        QualityTier = string.IsNullOrWhiteSpace(_host.Settings.Current.ModelTier)
+            ? recommended.Id
+            : _host.Settings.Current.ModelTier;
+        QualityGuide = ModelTiers.TwinGuide(hardware);
         await LoadBrainAsync().ConfigureAwait(true);
     }
 
@@ -268,6 +280,17 @@ public partial class ModelsViewModel : ObservableObject
     public void SetCompute(string target) => ComputeTarget = target;
 
     [RelayCommand]
+    public void SetQualityTier(string tierId)
+    {
+        var tier = ModelTiers.Resolve(tierId);
+        QualityTier = tier.Id;
+        _host.Settings.Current.ModelTier = tier.Id;
+        _host.Settings.Save();
+        QualityGuide = tier.Summary + " Twin will use " + tier.DailyModel + " when it is on this computer.";
+        _ = ApplyQualityTierAsync(tier);
+    }
+
+    [RelayCommand]
     public void SetRole(string role) => MachineRole = role;
 
     [RelayCommand]
@@ -307,6 +330,24 @@ public partial class ModelsViewModel : ObservableObject
         _host.Settings.Save();
         await RefreshAsync().ConfigureAwait(true);
         Busy = false;
+    }
+
+    private async Task ApplyQualityTierAsync(ModelTier tier)
+    {
+        try
+        {
+            await _host.Ollama.ProbeAsync().ConfigureAwait(true);
+            if (ModelTiers.PickInstalled(_host.Ollama.Models, tier.Id) is null && _host.Ollama.IsReachable)
+            {
+                Progress = "Getting " + tier.DailyModel + " ready…";
+                Progress = SetupCopy.FriendlyLine(
+                    await _host.Ollama.PullAsync(tier.DailyModel, new Progress<string>(m => Progress = SetupCopy.FriendlyLine(m))).ConfigureAwait(true));
+            }
+        }
+        catch (Exception ex)
+        {
+            Progress = SetupCopy.HumanFault(ex, "getting the talking mind ready");
+        }
     }
 
     private string ReadDisk()

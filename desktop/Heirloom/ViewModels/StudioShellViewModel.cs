@@ -20,6 +20,7 @@ public partial class StudioShellViewModel : ObservableObject
         _host = host;
         Mixer = new MixerViewModel(host);
         Twin = new TwinViewModel(host, Mixer);
+        ChatFirst = new ChatFirstViewModel(host);
         Assistant = new AssistantViewModel(host, Mixer);
         Models = new ModelsViewModel(host);
         FirstRun = new FirstRunViewModel(host);
@@ -55,7 +56,7 @@ public partial class StudioShellViewModel : ObservableObject
         KitchenSink = new KitchenSinkViewModel();
         Coach = new VendorCoachViewModel(host);
         SetupReminder.VisibilityChanged += (_, _) => SyncReminderChrome();
-        SetupReminder.OpenDocumentRequested += (_, id) => OpenDocument(id);
+        SetupReminder.OpenDocumentRequested += (_, id) => OpenDocumentFromChatFirst(id);
         SyncReminderChrome();
         Skills = new SkillsViewModel(host);
         Library = new LibraryViewModel(host);
@@ -87,6 +88,24 @@ public partial class StudioShellViewModel : ObservableObject
         };
         Twin.Filed += (_, _) => ReloadVaultRooms();
         Twin.VideoStudioRequested += (_, intent) => UiDispatch.Post(() => OpenVideoStudio(intent));
+        Twin.ChatFirstRequested += (_, route) => UiDispatch.Post(() =>
+        {
+            ChatFirst.CaptureSittingContext(Twin.Lines, Twin.LastOfferScript, route);
+            ApplyChatFirstRoute(route);
+        });
+        ChatFirst.RouteApplied += (_, route) => UiDispatch.Post(() =>
+        {
+            ChatFirst.CaptureSittingContext(Twin.Lines, Twin.LastOfferScript, route);
+            CueTwin(route);
+        });
+        ChatFirst.DocumentRequested += (_, id) => UiDispatch.Post(() => OpenDocument(id));
+        ChatFirst.WorkstationChanged += (_, _) => UiDispatch.Post(() =>
+        {
+            if (!ChatFirst.WorkstationMode)
+            {
+                OpenDocument("twin");
+            }
+        });
         Assistant.VideoStudioRequested += (_, intent) => UiDispatch.Post(() => OpenVideoStudio(intent));
         Settings.Saved += () =>
         {
@@ -125,6 +144,7 @@ public partial class StudioShellViewModel : ObservableObject
 
     public MixerViewModel Mixer { get; }
     public TwinViewModel Twin { get; }
+    public ChatFirstViewModel ChatFirst { get; }
     public AssistantViewModel Assistant { get; }
     public ModelsViewModel Models { get; }
     public FirstRunViewModel FirstRun { get; }
@@ -225,6 +245,7 @@ public partial class StudioShellViewModel : ObservableObject
         if (!_host.CanEdit && id is "assistant" or "setup" or "home" or "writing" or "code")
         {
             StatusLine = "Heir mode. That stays with the owner.";
+            ChatFirst.FocusDocument("");
             return;
         }
 
@@ -232,6 +253,16 @@ public partial class StudioShellViewModel : ObservableObject
         {
             StatusLine = "Heir mode. That page stays with the owner.";
             return;
+        }
+
+        if (!ChatFirst.WorkstationMode && id != "twin")
+        {
+            ChatFirst.DismissGuidance();
+            ChatFirst.FocusDocument(id);
+        }
+        else if (!ChatFirst.WorkstationMode && id == "twin")
+        {
+            ChatFirst.ClearFocus();
         }
 
         _open.Add(id);
@@ -445,7 +476,47 @@ public partial class StudioShellViewModel : ObservableObject
         ShowSplash = false;
         ShowFirstRun = !_host.Settings.Current.SetupComplete && !_host.Settings.Current.SetupSkipped;
         OpenDocument("twin");
+        _ = OfferHardwareGuideAsync();
         _ = SetupReminder.RefreshAsync();
+    }
+
+    private async Task OfferHardwareGuideAsync()
+    {
+        try
+        {
+            await ChatFirst.HardwareReady.ConfigureAwait(true);
+        }
+        catch
+        {
+            // Offer whatever guide is ready.
+        }
+
+        Twin.OfferModelGuide(ChatFirst.ModelGuide);
+    }
+
+    private void OpenDocumentFromChatFirst(string id) => OpenDocument(id);
+
+    private void ApplyChatFirstRoute(ChatFirstRoute route)
+    {
+        ChatFirst.ApplyRoute(route);
+        if (route.Kind is ChatFirstCore.KindSettings)
+        {
+            ChatFirst.OpenSettings();
+        }
+        else if (route.Kind is ChatFirstCore.KindModels)
+        {
+            ChatFirst.OpenModels();
+        }
+        else if (route.Kind is ChatFirstCore.KindBackup)
+        {
+            ChatFirst.OpenBackup();
+        }
+    }
+
+    private void CueTwin(ChatFirstRoute route)
+    {
+        Twin.ReceiveCapabilityCue(ChatFirst.CardLead);
+        StatusLine = ChatFirst.HeaderLine;
     }
 
     [RelayCommand]

@@ -10,6 +10,9 @@ from __future__ import annotations
 import re
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
+from chat_first import public_catalog as chat_first_catalog
+from model_tiers import public_catalog as model_tier_catalog
+
 # Four Heirloom Unbound install sizes. Legacy ids stay aliases so saved
 # companion / studio_setup rows from lite/full/max keep resolving.
 PROFILE_ALIASES = {
@@ -60,7 +63,7 @@ SPACE_PROFILES = (
         "summary": "Small plus a local twin mind and one voice-clone path. Cloud keys stay optional.",
         "includes": (
             "Everything in Small",
-            "Ollama + llama3.1 (~5–8 GB)",
+            "Ollama + Standard talking mind qwen3.5:9b or qwen3:14b (quality floor, never 1B–3B)",
             "faster-whisper small (~0.5 GB)",
             "One voice-clone path: Qwen3-TTS 0.6B or Voicebox (coach if the engine is not listening)",
             "Waveform likeness",
@@ -91,7 +94,7 @@ SPACE_PROFILES = (
         "summary": "Full local stack: stronger twin, vision, both clone engines, and a talking likeness.",
         "includes": (
             "faster-whisper large-v3 (~3 GB)",
-            "Stronger twin + vision (llama3.1 + llava)",
+            "Stronger twin + vision (Standard floor or higher + llava)",
             "Voicebox AND Qwen3-TTS 1.7B (coach or silent MSI/Docker/pip — never Pinokio)",
             "LatentSync talking likeness (+ MuseTalk when the license allows)",
             "Local beautify when present",
@@ -457,15 +460,15 @@ _PROVISION_ARTIFACTS: dict[str, dict] = {
     "ollama-llama31": {
         "id": "ollama-llama31",
         "kind": "twin",
-        "name": "Ollama llama3.1",
-        "url": "https://ollama.com/library/llama3.1",
+        "name": "Ollama qwen3.5:9b",
+        "url": "https://ollama.com/library/qwen3.5",
         "approx_bytes": 5_000_000_000,
         "required": True,
         "fatal": False,
         "order": 30,
         "probe": "ollama",
         "install": "ollama-pull",
-        "model": "llama3.1",
+        "model": "qwen3.5:9b",
     },
     "ollama-llava": {
         "id": "ollama-llava",
@@ -964,7 +967,10 @@ def setup_catalog() -> dict:
             "large": LARGE_RECOMMEND_GB,
             "medium": MEDIUM_RECOMMEND_GB,
         },
+        "model_tiers": model_tier_catalog(),
+        "chat_first": chat_first_catalog(),
         "local_first": True,
+        "model_tier_floor": "standard",
         "twin_setup_steps": [
             {
                 **{k: v for k, v in spec.items() if k != "examples" and k != "unlocks"},

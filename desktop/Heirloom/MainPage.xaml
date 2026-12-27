@@ -88,12 +88,29 @@
             Background="{StaticResource HeirloomChromeBrush}"
             BorderBrush="{StaticResource HeirloomBorderBrush}"
             BorderThickness="0,0,0,1">
-            <MenuBar Margin="8,0" VerticalAlignment="Center">
+            <Grid>
+            <MenuBar x:Name="ChatFirstMenuBar" Margin="8,0" VerticalAlignment="Center">
+                <MenuBarItem Title="File">
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ChatFirst.OpenSettingsCommand}" Text="Settings" />
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ChatFirst.OpenModelsCommand}" Text="Models &amp; Storage" />
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ChatFirst.OpenBackupCommand}" Text="Backup" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ChatFirst.ToggleWorkstationCommand}" Text="Workstation Mode" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Click="OnQuit" Text="Quit Heirloom Unbound" />
+                </MenuBarItem>
+                <MenuBarItem Title="Help">
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ReopenFirstRunCommand}" Text="Getting started…" />
+                    <MenuFlyoutItem Text="Heirloom Unbound is an Unbound Infotech product" />
+                </MenuBarItem>
+            </MenuBar>
+            <MenuBar x:Name="WorkstationMenuBar" Margin="8,0" VerticalAlignment="Center">
                 <MenuBarItem Title="File">
                     <MenuFlyoutItem Click="OnMenuOpen" Tag="import" Text="Import…" />
                     <MenuFlyoutItem Command="{x:Bind ViewModel.Archive.CaptureCommand}" Text="Quick capture" />
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="OnQuit" Text="Quit Heirloom" />
+                    <MenuFlyoutItem Command="{x:Bind ViewModel.ChatFirst.ToggleWorkstationCommand}" Text="Leave Workstation Mode" />
+                    <MenuFlyoutItem Click="OnQuit" Text="Quit Heirloom Unbound" />
                 </MenuBarItem>
                 <MenuBarItem Title="Edit">
                     <MenuFlyoutItem Command="{x:Bind ViewModel.TogglePaletteCommand}" Text="Command palette…" />
@@ -159,9 +176,10 @@
                     <MenuFlyoutItem Command="{x:Bind ViewModel.ReopenFirstRunCommand}" Text="Getting started…" />
                     <MenuFlyoutItem Command="{x:Bind ViewModel.ReopenSetupReminderCommand}" Text="Remaining setup" />
                     <MenuFlyoutItem Command="{x:Bind ViewModel.StartCoachCommand}" Text="Optional: copied voice guide…" />
-                    <MenuFlyoutItem Text="Heirloom is an Unbound Infotech product" />
+                    <MenuFlyoutItem Text="Heirloom Unbound is an Unbound Infotech product" />
                 </MenuBarItem>
             </MenuBar>
+            </Grid>
         </Border>
 
         <Grid x:Name="StudioBody" Grid.Row="1">
@@ -830,6 +848,16 @@
                             <TextBlock Style="{StaticResource StudioOverline}" Text="Extra" />
                             <Button Command="{x:Bind ViewModel.Models.ProvisionCommand}" CommandParameter="dedicated" Content="Dedicated PC" Style="{StaticResource StudioButtonSecondary}" />
                             <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Heirloom Unbound install sizes: Small 5–12 GB, Medium 40–70 GB, Large 100–160 GB, Dedicated PC 200 GB+ (this machine exists for the twin)." />
+                            <TextBlock Style="{StaticResource StudioOverline}" Text="Talking mind quality" />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Models.HardwareLine, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.Models.QualityGuide, Mode=OneWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Command="{x:Bind ViewModel.Models.SetQualityTierCommand}" CommandParameter="standard" Content="Standard" Style="{StaticResource StudioButtonSecondary}" />
+                                <Button Command="{x:Bind ViewModel.Models.SetQualityTierCommand}" CommandParameter="pro" Content="Pro" Style="{StaticResource StudioButtonSecondary}" />
+                                <Button Command="{x:Bind ViewModel.Models.SetQualityTierCommand}" CommandParameter="studio" Content="Studio" Style="{StaticResource StudioButtonSecondary}" />
+                                <Button Command="{x:Bind ViewModel.Models.SetQualityTierCommand}" CommandParameter="dedicated" Content="Dedicated PC" Style="{StaticResource StudioButtonSecondary}" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Standard is the quality floor: qwen3.5:9b or qwen3:14b. Pro, Studio, and Dedicated scale up with RAM and GPU memory." />
                         </StackPanel>
                     </ScrollViewer>
                 </controls:StudioDocumentWindow>
@@ -2191,6 +2219,18 @@
                                     Content="Pin this certificate"
                                     Style="{StaticResource StudioButtonQuiet}" />
                             </StackPanel>
+                            <TextBlock Style="{StaticResource StudioOverline}" Text="Optional bridges" />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Grok Bot and Cursor stay off until you opt in. The Twin asks before any context leaves this computer." />
+                            <Grid MinHeight="32" Width="320">
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource StudioOverline}" Text="Connect Grok Bot" />
+                                <ToggleSwitch HorizontalAlignment="Right" AutomationProperties.Name="Connect Grok Bot" IsOn="{x:Bind ViewModel.ChatFirst.GrokBotOptIn, Mode=TwoWay}" />
+                            </Grid>
+                            <Grid MinHeight="32" Width="320">
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource StudioOverline}" Text="Cursor workstation" />
+                                <ToggleSwitch HorizontalAlignment="Right" AutomationProperties.Name="Cursor workstation" IsOn="{x:Bind ViewModel.ChatFirst.CursorBridgeOptIn, Mode=TwoWay}" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.CursorStatus, Mode=OneWay}" />
+                            <Button Command="{x:Bind ViewModel.ChatFirst.OpenCursorDownloadCommand}" Content="Download Cursor" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
                             <TextBlock Style="{StaticResource StudioOverline}" Text="Account" />
                             <StackPanel Spacing="4">
                                 <TextBlock Style="{StaticResource StudioOverline}" Text="Backend URL" />
@@ -2532,6 +2572,132 @@
                 SizeChangedByUser="OnDockSizeChanged"
                 Visibility="Collapsed" />
         </Grid>
+
+        <Grid x:Name="ChatFirstShell" Grid.Row="1" Padding="28,18,28,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="4" Margin="8,0,8,12">
+                <TextBlock Style="{StaticResource StudioOverline}" Text="Heirloom Unbound" />
+                <TextBlock Style="{StaticResource StudioDocumentTitle}" Text="{x:Bind ViewModel.ChatFirst.HeaderLine, Mode=OneWay}" />
+                <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="A quiet sitting with your Twin. Capabilities stay one tap away. Workstation Mode keeps the full suite." />
+            </StackPanel>
+            <ListView
+                x:Name="ChatFirstTwinList"
+                Grid.Row="1"
+                ItemTemplate="{StaticResource ChatLineTemplate}"
+                ItemsSource="{x:Bind ViewModel.Twin.Lines}"
+                Style="{StaticResource StudioChatList}" />
+            <Border
+                Grid.Row="2"
+                Margin="8,8,8,8"
+                Padding="14,12"
+                Style="{StaticResource StudioCard}"
+                Visibility="{x:Bind ViewModel.ChatFirst.CardVis, Mode=OneWay}">
+                <StackPanel Spacing="8">
+                    <TextBlock Style="{StaticResource StudioOverline}" Text="{x:Bind ViewModel.ChatFirst.CardTitle, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource StudioText}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.CardLead, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.CardSteps, Mode=OneWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Command="{x:Bind ViewModel.ChatFirst.ContinueCardCommand}"
+                            Content="{x:Bind ViewModel.ChatFirst.CardAction, Mode=OneWay}"
+                            Style="{StaticResource StudioButtonPrimary}" />
+                        <Button
+                            Command="{x:Bind ViewModel.ChatFirst.BackToConversationCommand}"
+                            Content="Back to conversation"
+                            Style="{StaticResource StudioButtonQuiet}" />
+                    </StackPanel>
+                    <StackPanel
+                        Spacing="8"
+                        Visibility="{x:Bind ViewModel.ChatFirst.ConfirmVis, Mode=OneWay}">
+                        <TextBlock Style="{StaticResource StudioText}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.ConfirmPrompt, Mode=OneWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button
+                                Command="{x:Bind ViewModel.ChatFirst.ConfirmBridgeCommand}"
+                                Content="Confirm"
+                                Style="{StaticResource StudioButtonPrimary}" />
+                            <Button
+                                Command="{x:Bind ViewModel.ChatFirst.DeclineBridgeCommand}"
+                                Content="Do not send"
+                                Style="{StaticResource StudioButtonQuiet}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Border Grid.Row="3" Margin="8,0,8,8" Style="{StaticResource StudioComposer}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        MinHeight="36"
+                        VerticalAlignment="Center"
+                        Command="{x:Bind ViewModel.ChatFirst.ToggleCapabilitiesCommand}"
+                        Content="+"
+                        Style="{StaticResource StudioButtonQuiet}"
+                        AutomationProperties.Name="Capabilities" />
+                    <TextBox
+                        Grid.Column="1"
+                        PlaceholderText="Ask your Twin, or say help me clone my voice…"
+                        Style="{StaticResource StudioComposerField}"
+                        Text="{x:Bind ViewModel.Twin.Draft, Mode=TwoWay}" />
+                    <controls:PttButton
+                        Grid.Column="2"
+                        Width="120"
+                        IsArmed="{x:Bind ViewModel.Twin.IsRecording, Mode=OneWay}"
+                        Pressed="TwinPttPressed"
+                        Released="TwinPttReleased" />
+                    <Button
+                        Grid.Column="3"
+                        MinHeight="36"
+                        VerticalAlignment="Center"
+                        Command="{x:Bind ViewModel.Twin.SendCommand}"
+                        Content="Ask"
+                        Style="{StaticResource StudioButtonPrimary}" />
+                </Grid>
+            </Border>
+            <Border
+                Grid.Row="2"
+                Grid.RowSpan="2"
+                Margin="8,0,8,72"
+                Padding="12"
+                VerticalAlignment="Bottom"
+                Style="{StaticResource StudioCard}"
+                Visibility="{x:Bind ViewModel.ChatFirst.CapabilitiesVis, Mode=OneWay}">
+                <StackPanel Spacing="10">
+                    <TextBlock Style="{StaticResource StudioOverline}" Text="Capabilities" />
+                    <TextBlock Style="{StaticResource StudioMuted}" Text="Tell Your Story (Biographer)" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="story" Content="Tell Your Story (Biographer)" Style="{StaticResource StudioButtonSecondary}" HorizontalAlignment="Left" />
+                    <TextBlock Style="{StaticResource StudioMuted}" Text="Voice and Avatar" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="voice" Content="Voice and Avatar" Style="{StaticResource StudioButtonSecondary}" HorizontalAlignment="Left" />
+                    <TextBlock Style="{StaticResource StudioMuted}" Text="Memory Vault" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="vault" Content="Memory Vault" Style="{StaticResource StudioButtonSecondary}" HorizontalAlignment="Left" />
+                    <TextBlock Style="{StaticResource StudioMuted}" Text="Letters and Heir Portal" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="letters" Content="Letters and Heir Portal" Style="{StaticResource StudioButtonSecondary}" HorizontalAlignment="Left" />
+                    <TextBlock Style="{StaticResource StudioMuted}" Text="Workstation and Add-Ons" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="workstation" Content="Workstation and Add-Ons" Style="{StaticResource StudioButtonSecondary}" HorizontalAlignment="Left" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="grok-bot" Content="Connect Grok Bot" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="cursor" Content="Hand off to Cursor" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Button
+            x:Name="BackToChatButton"
+            Grid.Row="1"
+            Margin="16"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            Command="{x:Bind ViewModel.ChatFirst.BackToConversationCommand}"
+            Content="Back to conversation"
+            Style="{StaticResource StudioButtonSecondary}" />
 
         <Border
             Grid.Row="2"

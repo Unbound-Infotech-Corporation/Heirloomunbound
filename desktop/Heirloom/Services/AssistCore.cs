@@ -175,7 +175,7 @@ public static class LaunchTarget
 public static class ModelPicker
 {
     private static readonly string[] Prefer =
-        ["llama3.1", "llama3", "qwen2.5", "qwen", "mistral", "phi4", "phi3", "phi", "gemma", "deepseek", "command", "llama"];
+        ["qwen3.5", "qwen4", "qwen3.8", "qwen3:14b", "qwen3", "deepseek-v4", "llama3.1", "llama3", "qwen2.5", "qwen", "mistral", "phi4", "gemma", "deepseek", "command", "llama"];
 
     public static string? PickGenerate(IEnumerable<string> models)
     {
@@ -187,6 +187,12 @@ public static class ModelPicker
 
         var chat = list.Where(m => !IsNonChat(m)).ToList();
         var pool = chat.Count > 0 ? chat : list;
+        var floor = pool.Where(ModelTiers.MeetsFloor).ToList();
+        if (floor.Count > 0)
+        {
+            pool = floor;
+        }
+
         foreach (var hint in Prefer)
         {
             var hit = pool.FirstOrDefault(m => m.Contains(hint, StringComparison.OrdinalIgnoreCase));

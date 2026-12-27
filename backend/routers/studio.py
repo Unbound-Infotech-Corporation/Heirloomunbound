@@ -54,6 +54,8 @@ from studio_setup import (
     space_profile,
     vendor_handoff,
 )
+from model_tiers import public_catalog as model_tier_catalog
+from chat_first import public_catalog as chat_first_catalog
 from memorial_mode import (
     MODES,
     contact_email_problem,
@@ -666,6 +668,8 @@ async def get_models(user: dict = Depends(get_studio_user)):
         "compute_device_id": device.get("device_id") if device else None,
         "hosted_llm": _llm_available(),
         "updated_at": user.get("studio_models_updated_at"),
+        "model_tiers": model_tier_catalog(),
+        "chat_first": chat_first_catalog(),
     }
 
 

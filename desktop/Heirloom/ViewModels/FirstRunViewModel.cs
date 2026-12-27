@@ -55,7 +55,7 @@ public partial class FirstRunViewModel : ObservableObject
     [ObservableProperty] private Visibility _stopVis = Visibility.Collapsed;
 
     public string WelcomeBody =>
-        "Heirloom Unbound will get what it needs onto this computer. Four install sizes — Small, Medium, Large, Dedicated PC — are chosen from free disk. You do not need to type any codes.\n\n"
+        "Heirloom Unbound will get what it needs onto this computer. Four install sizes — Small, Medium, Large, Dedicated PC — are chosen from free disk. The talking mind starts at Standard quality, never a weak 1B–3B default. You do not need to type any codes.\n\n"
         + "Then clone your voice and take three photos of you. That is how the Twin becomes a live, talking picture of you — for sit, video, and a room later.\n\n"
         + "Windows may ask once if a helper can be installed. Choose Yes.\n\n"
         + "If you skip voice or photos, a reminder sits in the top-right. You can close it and reopen it from Help.";
