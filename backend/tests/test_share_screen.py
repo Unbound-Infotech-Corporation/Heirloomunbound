@@ -1,0 +1,49 @@
+"""Share Screen stays off until the owner opts in and confirms."""
+from __future__ import annotations
+
+from chat_first import try_route
+from share_screen import (
+    indicator,
+    local_vision_prompt,
+    may_capture,
+    may_send_capture_externally,
+    plan_start,
+)
+
+
+def test_share_screen_defaults_off():
+    decision = plan_start(allowed=False, confirmed=True)
+    assert decision["sharing"] is False
+    assert decision["may_capture"] is False
+    assert may_capture(sharing=False, confirmed=True) is False
+    waiting = plan_start(allowed=True, confirmed=False)
+    assert waiting["may_capture"] is False
+    ready = plan_start(allowed=True, confirmed=True)
+    assert ready["sharing"] is True
+    assert may_capture(sharing=True, confirmed=True) is True
+
+
+def test_indicator_and_stop_sharing():
+    idle = indicator(sharing=False)
+    assert idle["visible"] is False
+    live = indicator(sharing=True)
+    assert live["visible"] is True
+    assert live["label"] == "Sharing screen"
+    assert live["stop_label"] == "Stop sharing"
+
+
+def test_language_routes_share_screen():
+    share = try_route("share my screen")
+    see = try_route("can you see my screen")
+    stop = try_route("stop sharing")
+    assert share is not None and share["capability_id"] == "share-screen"
+    assert see is not None and see["needs_confirm"] is True
+    assert stop is not None and stop["capability_id"] == "share-screen"
+
+
+def test_captures_never_leave_without_external_confirm():
+    assert may_send_capture_externally(sharing=True, external_confirmed=False) is False
+    assert may_send_capture_externally(sharing=True, external_confirmed=True) is True
+    prompt = local_vision_prompt("what is this error?", "A settings window is open.")
+    assert "settings window" in prompt
+    assert "local" in prompt.lower()

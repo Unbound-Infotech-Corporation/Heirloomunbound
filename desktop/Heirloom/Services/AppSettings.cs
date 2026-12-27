@@ -77,6 +77,11 @@ public sealed class AppSettings
     public string ModelTier { get; set; } = "";
     public bool GrokBotOptIn { get; set; }
     public bool CursorBridgeOptIn { get; set; }
+    public bool ByoAiOptIn { get; set; }
+    public string ByoAiProvider { get; set; } = "";
+    public string ByoAiModel { get; set; } = "";
+    public string ByoAiBaseUrl { get; set; } = "";
+    public bool ShareScreenOptIn { get; set; }
 }
 
 public static class AppPaths

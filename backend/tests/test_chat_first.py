@@ -31,8 +31,12 @@ def test_open_settings_stays_a_file_menu_flow():
 def test_grok_and_cursor_need_confirm():
     grok = try_route("connect grok bot")
     cursor = try_route("hand this off to cursor")
+    byo = try_route("ask another ai")
+    share = try_route("share my screen")
     assert grok is not None and grok["needs_confirm"] is True
     assert cursor is not None and cursor["needs_confirm"] is True
+    assert byo is not None and byo["needs_confirm"] is True
+    assert share is not None and share["needs_confirm"] is True
 
 
 def test_unrelated_chat_does_not_route():

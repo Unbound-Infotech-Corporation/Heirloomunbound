@@ -2234,6 +2234,39 @@
                             </Grid>
                             <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.CursorStatus, Mode=OneWay}" />
                             <Button Command="{x:Bind ViewModel.ChatFirst.OpenCursorDownloadCommand}" Content="Download Cursor" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
+                            <TextBlock Style="{StaticResource StudioOverline}" Text="Bring Your Own AI" />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Optional. Local models stay the default. Nothing leaves this local Twin until you confirm." />
+                            <Grid MinHeight="32" Width="320">
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource StudioOverline}" Text="Use my AI account" />
+                                <ToggleSwitch HorizontalAlignment="Right" AutomationProperties.Name="Bring Your Own AI" IsOn="{x:Bind ViewModel.ChatFirst.ByoAiOptIn, Mode=TwoWay}" />
+                            </Grid>
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource StudioOverline}" Text="Provider" />
+                                <TextBox PlaceholderText="anthropic, openai, xai, gemini, or custom" Text="{x:Bind ViewModel.ChatFirst.ByoAiProvider, Mode=TwoWay}" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource StudioOverline}" Text="Model" />
+                                <TextBox PlaceholderText="Default model for that provider" Text="{x:Bind ViewModel.ChatFirst.ByoAiModel, Mode=TwoWay}" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource StudioOverline}" Text="Custom endpoint" />
+                                <TextBox PlaceholderText="https://…/v1 for a custom OpenAI-compatible host" Text="{x:Bind ViewModel.ChatFirst.ByoAiBaseUrl, Mode=TwoWay}" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Style="{StaticResource StudioOverline}" Text="API key" />
+                                <PasswordBox PlaceholderText="Stored in Credential Locker" Password="{x:Bind ViewModel.ChatFirst.ByoAiKeyDraft, Mode=TwoWay}" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.ByoAiHint, Mode=OneWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Command="{x:Bind ViewModel.ChatFirst.SaveByoKeyCommand}" Content="Save key" Style="{StaticResource StudioButtonQuiet}" />
+                                <Button Command="{x:Bind ViewModel.ChatFirst.TestByoKeyCommand}" Content="Test key" Style="{StaticResource StudioButtonQuiet}" />
+                                <Button Command="{x:Bind ViewModel.ChatFirst.RemoveByoKeyCommand}" Content="Remove key" Style="{StaticResource StudioButtonQuiet}" />
+                            </StackPanel>
+                            <Grid MinHeight="32" Width="320">
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource StudioOverline}" Text="Share Screen" />
+                                <ToggleSwitch HorizontalAlignment="Right" AutomationProperties.Name="Share Screen" IsOn="{x:Bind ViewModel.ChatFirst.ShareScreenOptIn, Mode=TwoWay}" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Share Screen stays off until you opt in and confirm. Captures stay on this computer." />
                             <TextBlock Style="{StaticResource StudioOverline}" Text="Account" />
                             <StackPanel Spacing="4">
                                 <TextBlock Style="{StaticResource StudioOverline}" Text="Backend URL" />
@@ -2587,6 +2620,10 @@
                 <TextBlock Style="{StaticResource StudioOverline}" Text="Heirloom Unbound" />
                 <TextBlock Style="{StaticResource StudioDocumentTitle}" Text="{x:Bind ViewModel.ChatFirst.HeaderLine, Mode=OneWay}" />
                 <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="A quiet sitting with your Twin. Capabilities stay one tap away. Workstation Mode keeps the full suite." />
+                <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.ChatFirst.SharingVis, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource StudioOverline}" VerticalAlignment="Center" Text="{x:Bind ViewModel.ChatFirst.SharingLabel, Mode=OneWay}" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.StopSharingCommand}" Content="Stop sharing" Style="{StaticResource StudioButtonQuiet}" />
+                </StackPanel>
             </StackPanel>
             <ListView
                 x:Name="ChatFirstTwinList"
@@ -2692,6 +2729,8 @@
                     <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="workstation" Content="Workstation and Add-Ons" Style="{StaticResource StudioButtonSecondary}" HorizontalAlignment="Left" />
                     <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="grok-bot" Content="Connect Grok Bot" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
                     <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="cursor" Content="Hand off to Cursor" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="byo-ai" Content="Ask another AI (BYO)" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="share-screen" Content="Share Screen" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
                 </StackPanel>
             </Border>
         </Grid>

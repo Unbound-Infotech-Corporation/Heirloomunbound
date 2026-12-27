@@ -15,6 +15,12 @@ public partial class ChatFirstViewModel : ObservableObject
         WorkstationMode = host.Settings.Current.WorkstationMode;
         GrokBotOptIn = host.Settings.Current.GrokBotOptIn;
         CursorBridgeOptIn = host.Settings.Current.CursorBridgeOptIn;
+        ByoAiOptIn = host.Settings.Current.ByoAiOptIn;
+        ByoAiProvider = host.Settings.Current.ByoAiProvider;
+        ByoAiModel = host.Settings.Current.ByoAiModel;
+        ByoAiBaseUrl = host.Settings.Current.ByoAiBaseUrl;
+        ShareScreenOptIn = host.Settings.Current.ShareScreenOptIn;
+        RefreshByoHint();
         Hardware = ModelTiers.EstimateLocal(
             ModelTiers.WantsDedicatedTier(host.Settings.Current.MachineRole, host.Settings.Current.DedicatedConsent),
             probeGpu: false);
@@ -40,6 +46,14 @@ public partial class ChatFirstViewModel : ObservableObject
     [ObservableProperty] private bool _workstationMode;
     [ObservableProperty] private bool _grokBotOptIn;
     [ObservableProperty] private bool _cursorBridgeOptIn;
+    [ObservableProperty] private bool _byoAiOptIn;
+    [ObservableProperty] private string _byoAiProvider = "";
+    [ObservableProperty] private string _byoAiModel = "";
+    [ObservableProperty] private string _byoAiBaseUrl = "";
+    [ObservableProperty] private string _byoAiKeyDraft = "";
+    [ObservableProperty] private string _byoAiHint = "No key stored.";
+    [ObservableProperty] private bool _shareScreenOptIn;
+    [ObservableProperty] private bool _sharingScreen;
     [ObservableProperty] private bool _capabilitiesOpen;
     [ObservableProperty] private bool _cardOpen;
     [ObservableProperty] private bool _confirmOpen;
@@ -55,6 +69,8 @@ public partial class ChatFirstViewModel : ObservableObject
     [ObservableProperty] private int _cardStep;
     private ChatFirstRoute? _active;
     private bool _grokConfirmedThisTurn;
+    private bool _byoConfirmedThisTurn;
+    private bool _shareConfirmed;
 
     public Visibility ChatFirstVis => WorkstationMode || !string.IsNullOrWhiteSpace(FocusedDocumentId)
         ? Visibility.Collapsed
@@ -68,8 +84,13 @@ public partial class ChatFirstViewModel : ObservableObject
     public Visibility CardVis => CardOpen ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ConfirmVis => ConfirmOpen ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CapabilitiesVis => CapabilitiesOpen ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SharingVis => SharingScreen ? Visibility.Visible : Visibility.Collapsed;
+    public string SharingLabel => ShareScreenCore.Indicator(SharingScreen).Label;
     public bool CanUseWorkstation => _host.CanEdit;
     public bool MayLeaveLocalTwin => ExternalBridgeCore.MayLeaveLocalTwin(GrokBotOptIn, _grokConfirmedThisTurn);
+    public bool MayAskByoAi => ByoAiCore.MayLeaveLocalTwin(ByoAiOptIn, _byoConfirmedThisTurn, ByoConfigured);
+    public bool MayCaptureScreen => ShareScreenCore.MayCapture(SharingScreen, _shareConfirmed);
+    public bool ByoConfigured => !string.IsNullOrWhiteSpace(ReadByoKey());
 
     partial void OnWorkstationModeChanged(bool value)
     {
@@ -107,6 +128,53 @@ public partial class ChatFirstViewModel : ObservableObject
     {
         _host.Settings.Current.CursorBridgeOptIn = value;
         _host.Settings.Save();
+    }
+
+    partial void OnByoAiOptInChanged(bool value)
+    {
+        _host.Settings.Current.ByoAiOptIn = value;
+        _host.Settings.Save();
+        if (!value)
+        {
+            _byoConfirmedThisTurn = false;
+        }
+    }
+
+    partial void OnByoAiProviderChanged(string value)
+    {
+        _host.Settings.Current.ByoAiProvider = value ?? "";
+        _host.Settings.Save();
+        RefreshByoHint();
+    }
+
+    partial void OnByoAiModelChanged(string value)
+    {
+        _host.Settings.Current.ByoAiModel = value ?? "";
+        _host.Settings.Save();
+    }
+
+    partial void OnByoAiBaseUrlChanged(string value)
+    {
+        _host.Settings.Current.ByoAiBaseUrl = value ?? "";
+        _host.Settings.Save();
+    }
+
+    partial void OnShareScreenOptInChanged(bool value)
+    {
+        _host.Settings.Current.ShareScreenOptIn = value;
+        _host.Settings.Current.AllowSeeScreen = value;
+        _host.Settings.Save();
+        if (!value)
+        {
+            StopSharing();
+        }
+    }
+
+    partial void OnSharingScreenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SharingVis));
+        OnPropertyChanged(nameof(SharingLabel));
+        OnPropertyChanged(nameof(MayCaptureScreen));
     }
 
     public ChatFirstRoute? TryRoute(string text) => ChatFirstCore.TryRoute(text);
@@ -148,13 +216,18 @@ public partial class ChatFirstViewModel : ObservableObject
         CardOpen = true;
         ConfirmOpen = false;
         _grokConfirmedThisTurn = false;
+        _byoConfirmedThisTurn = false;
 
         if (route.NeedsConfirm)
         {
             ConfirmOpen = true;
-            ConfirmPrompt = route.Kind == ChatFirstCore.KindGrokBot
-                ? ExternalBridgeCore.PlanGrokConnect(GrokBotOptIn, confirmed: false).ConfirmPrompt
-                : "Prepare a Cursor handoff folder? Nothing is opened until you confirm.";
+            ConfirmPrompt = route.Kind switch
+            {
+                ChatFirstCore.KindGrokBot => ExternalBridgeCore.PlanGrokConnect(GrokBotOptIn, confirmed: false).ConfirmPrompt,
+                ChatFirstCore.KindByoAi => ByoAiCore.Plan(ByoAiOptIn, confirmed: false, ByoConfigured).ConfirmPrompt,
+                ChatFirstCore.KindShareScreen => ShareScreenCore.PlanStart(allowed: true, confirmed: false).ConfirmPrompt,
+                _ => "Prepare a Cursor handoff folder? Nothing is opened until you confirm.",
+            };
         }
 
         RouteApplied?.Invoke(this, route);
@@ -352,6 +425,39 @@ public partial class ChatFirstViewModel : ObservableObject
             var handoff = ExternalBridgeCore.WriteHandoff(root, goal, LastTwinNote);
             CardLead = handoff.TwinLead + " Folder: " + handoff.Folder;
             CardOpen = true;
+            return;
+        }
+
+        if (_active.Kind == ChatFirstCore.KindByoAi)
+        {
+            if (!ByoAiOptIn)
+            {
+                ByoAiOptIn = true;
+            }
+
+            var plan = ByoAiCore.Plan(true, confirmed: true, ByoConfigured);
+            if (!plan.MayLeaveLocalTwin)
+            {
+                CardLead = plan.TwinLead;
+                CardOpen = true;
+                return;
+            }
+
+            _byoConfirmedThisTurn = true;
+            CardLead = plan.TwinLead;
+            CardOpen = true;
+            ByoAskRequested?.Invoke(this, SittingGoal);
+            return;
+        }
+
+        if (_active.Kind == ChatFirstCore.KindShareScreen)
+        {
+            ShareScreenOptIn = true;
+            _shareConfirmed = true;
+            SharingScreen = true;
+            var plan = ShareScreenCore.PlanStart(true, true);
+            CardLead = plan.TwinLead;
+            CardOpen = true;
         }
     }
 
@@ -360,8 +466,88 @@ public partial class ChatFirstViewModel : ObservableObject
     {
         ConfirmOpen = false;
         _grokConfirmedThisTurn = false;
+        _byoConfirmedThisTurn = false;
         CardLead = "Cancelled. Nothing left this local Twin.";
         CardOpen = true;
+    }
+
+    public event EventHandler<string>? ByoAskRequested;
+
+    [RelayCommand]
+    public void StopSharing()
+    {
+        SharingScreen = false;
+        _shareConfirmed = false;
+        CardLead = "Stopped sharing. I cannot see this screen.";
+    }
+
+    [RelayCommand]
+    public void SaveByoKey()
+    {
+        var provider = string.IsNullOrWhiteSpace(ByoAiProvider) ? "openai" : ByoAiProvider;
+        try
+        {
+            var name = ByoAiCore.NormalizeProvider(provider);
+            _host.Credentials.SaveByoKey(name, ByoAiKeyDraft);
+            ByoAiKeyDraft = "";
+            RefreshByoHint();
+            CardLead = "Key stored in Credential Locker. The Twin still asks before anything leaves.";
+        }
+        catch (Exception ex)
+        {
+            CardLead = "Could not store that key (" + ex.GetType().Name + ").";
+        }
+    }
+
+    [RelayCommand]
+    public void TestByoKey()
+    {
+        RefreshByoHint();
+        CardLead = ByoConfigured
+            ? "A key is stored. I will still ask before anything leaves this local Twin."
+            : "No key stored for that provider.";
+        CardOpen = true;
+    }
+
+    [RelayCommand]
+    public void RemoveByoKey()
+    {
+        var provider = string.IsNullOrWhiteSpace(ByoAiProvider) ? "openai" : ByoAiProvider;
+        try
+        {
+            _host.Credentials.SaveByoKey(ByoAiCore.NormalizeProvider(provider), null);
+            RefreshByoHint();
+        }
+        catch
+        {
+            ByoAiHint = "No key stored.";
+        }
+    }
+
+    public void RefreshByoHint()
+    {
+        var key = ReadByoKey();
+        ByoAiHint = string.IsNullOrWhiteSpace(key) ? "No key stored." : "Configured · " + ByoAiCore.MaskHint(key);
+        OnPropertyChanged(nameof(ByoConfigured));
+    }
+
+    public string? ReadByoKey()
+    {
+        try
+        {
+            var provider = string.IsNullOrWhiteSpace(ByoAiProvider) ? "" : ByoAiCore.NormalizeProvider(ByoAiProvider);
+            return string.IsNullOrWhiteSpace(provider) ? null : _host.Credentials.ReadByoKey(provider);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void ConsumeByoConfirm()
+    {
+        _byoConfirmedThisTurn = false;
+        OnPropertyChanged(nameof(MayAskByoAi));
     }
 
     [RelayCommand]
@@ -381,6 +567,8 @@ public partial class ChatFirstViewModel : ObservableObject
         OnPropertyChanged(nameof(CardVis));
         OnPropertyChanged(nameof(ConfirmVis));
         OnPropertyChanged(nameof(CapabilitiesVis));
+        OnPropertyChanged(nameof(SharingVis));
+        OnPropertyChanged(nameof(SharingLabel));
         OnPropertyChanged(nameof(GuidedOverlayVis));
     }
 
@@ -425,7 +613,7 @@ public partial class ChatFirstViewModel : ObservableObject
 
     private static bool IsOwnerOnly(ChatFirstRoute route)
     {
-        if (route.Kind is ChatFirstCore.KindBackup or ChatFirstCore.KindWorkstation or ChatFirstCore.KindGrokBot or ChatFirstCore.KindCursor)
+        if (route.Kind is ChatFirstCore.KindBackup or ChatFirstCore.KindWorkstation or ChatFirstCore.KindGrokBot or ChatFirstCore.KindCursor or ChatFirstCore.KindByoAi or ChatFirstCore.KindShareScreen)
         {
             return true;
         }

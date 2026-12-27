@@ -1,0 +1,57 @@
+using Heirloom.Services;
+using Xunit;
+
+namespace Heirloom.Tests;
+
+public class ByoAiCoreTests
+{
+    private const string Secret = "sk_live_desktop_byo_should_not_leak";
+
+    [Fact]
+    public void Default_off_and_confirm_gate_keep_the_twin_local()
+    {
+        Assert.False(ByoAiCore.Plan(false, true, true).MayLeaveLocalTwin);
+        Assert.False(ByoAiCore.Plan(true, false, true).MayLeaveLocalTwin);
+        Assert.False(ByoAiCore.Plan(true, true, false).MayLeaveLocalTwin);
+        Assert.True(ByoAiCore.Plan(true, true, true).MayLeaveLocalTwin);
+        Assert.False(ByoAiCore.MayLeaveLocalTwin(true, false, true));
+        Assert.Contains("Nothing leaves this local Twin until you confirm.", ByoAiCore.ConfirmPrompt);
+    }
+
+    [Fact]
+    public void Keys_are_masked_and_never_logged()
+    {
+        var hint = ByoAiCore.MaskHint(Secret);
+        Assert.DoesNotContain(Secret, hint);
+        Assert.EndsWith("leak", hint);
+        Assert.Equal("[redacted]", ByoAiCore.ForLog(Secret));
+        Assert.DoesNotContain(Secret, ByoAiCore.Redact("bad key " + Secret, Secret));
+    }
+
+    [Fact]
+    public void Provider_payloads_cover_the_supported_hosts()
+    {
+        var openai = ByoAiCore.FormatRequest("openai", "Hello", Secret);
+        Assert.EndsWith("/chat/completions", openai.Url);
+        Assert.Equal("Bearer " + Secret, openai.Headers["authorization"]);
+
+        var claude = ByoAiCore.FormatRequest("claude", "Hello", Secret);
+        Assert.EndsWith("/v1/messages", claude.Url);
+        Assert.Equal(Secret, claude.Headers["x-api-key"]);
+
+        var grok = ByoAiCore.FormatRequest("grok", "Hello", Secret);
+        Assert.Contains("api.x.ai", grok.Url);
+
+        var gemini = ByoAiCore.FormatRequest("gemini", "Hello", Secret);
+        Assert.Contains("generateContent", gemini.Url);
+
+        var custom = ByoAiCore.FormatRequest("custom", "Hello", Secret, "local-llm", "http://127.0.0.1:1234/v1");
+        Assert.Equal("http://127.0.0.1:1234/v1/chat/completions", custom.Url);
+    }
+
+    [Fact]
+    public void Missing_key_is_rejected()
+    {
+        Assert.Throws<ArgumentException>(() => ByoAiCore.FormatRequest("openai", "Hello", ""));
+    }
+}

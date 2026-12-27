@@ -89,6 +89,9 @@ public partial class TwinViewModel : ObservableObject
     public event EventHandler? Filed;
     public event EventHandler<VideoJobIntent>? VideoStudioRequested;
     public event EventHandler<ChatFirstRoute>? ChatFirstRequested;
+    public event EventHandler? ShareScreenStopRequested;
+    public Func<bool>? ShareScreenActive { get; set; }
+    public Func<Task<string?>>? CaptureScreenNoteAsync { get; set; }
     public string LastOfferScript => _lastTwinReply;
 
     public void ApplyAudience()
@@ -613,13 +616,22 @@ public partial class TwinViewModel : ObservableObject
 
     private bool TryChatFirst(string text)
     {
+        if (ChatFirstCore.Normalize(text) is "stop sharing" or "stop share screen")
+        {
+            ClearNow();
+            Lines.Add(new ChatLine("twin", "Stopped sharing. I cannot see this screen."));
+            Status = "Share Screen is off.";
+            ShareScreenStopRequested?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+
         var route = ChatFirstCore.TryRoute(text);
         if (route is null)
         {
             return false;
         }
 
-        if (!CanEdit && route.CapabilityId is "letters" or "workstation" or "grok-bot" or "cursor")
+        if (!CanEdit && route.CapabilityId is "letters" or "workstation" or "grok-bot" or "cursor" or "byo-ai" or "share-screen")
         {
             var heir = "That stays with the owner. I can still sit with you and answer from what was filed.";
             ClearNow();
@@ -757,6 +769,15 @@ public partial class TwinViewModel : ObservableObject
         if (TryChatFirst(text))
         {
             return;
+        }
+
+        if (ShareScreenActive?.Invoke() == true && CaptureScreenNoteAsync is not null)
+        {
+            var seen = await CaptureScreenNoteAsync().ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(seen))
+            {
+                text = ShareScreenCore.LocalVisionPrompt(text, seen);
+            }
         }
 
         if (await TryVideoStudioAsync(text, cancellationToken).ConfigureAwait(true))

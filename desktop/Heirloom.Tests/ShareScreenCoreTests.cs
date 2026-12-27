@@ -1,0 +1,52 @@
+using Heirloom.Services;
+using Xunit;
+
+namespace Heirloom.Tests;
+
+public class ShareScreenCoreTests
+{
+    [Fact]
+    public void Share_screen_defaults_off_and_needs_confirm()
+    {
+        Assert.False(ShareScreenCore.PlanStart(false, true).MayCapture);
+        Assert.False(ShareScreenCore.PlanStart(true, false).Sharing);
+        Assert.True(ShareScreenCore.PlanStart(true, true).MayCapture);
+        Assert.False(ShareScreenCore.MayCapture(false, true));
+        Assert.True(ShareScreenCore.MayCapture(true, true));
+    }
+
+    [Fact]
+    public void Indicator_shows_sharing_and_stop()
+    {
+        var idle = ShareScreenCore.Indicator(false);
+        Assert.False(idle.Visible);
+        var live = ShareScreenCore.Indicator(true);
+        Assert.True(live.Visible);
+        Assert.Equal("Sharing screen", live.Label);
+        Assert.Equal("Stop sharing", live.StopLabel);
+    }
+
+    [Fact]
+    public void Chat_first_routes_share_and_see_screen()
+    {
+        var share = ChatFirstCore.TryRoute("share my screen");
+        var see = ChatFirstCore.TryRoute("can you see my screen");
+        Assert.NotNull(share);
+        Assert.Equal("share-screen", share!.CapabilityId);
+        Assert.True(share.NeedsConfirm);
+        Assert.NotNull(see);
+        Assert.Equal(ChatFirstCore.KindShareScreen, see!.Kind);
+    }
+
+    [Fact]
+    public void Captures_stay_local_unless_an_external_send_is_confirmed()
+    {
+        Assert.False(ShareScreenCore.MaySendCaptureExternally(true, false));
+        Assert.True(ShareScreenCore.MaySendCaptureExternally(true, true));
+        var prompt = ShareScreenCore.LocalVisionPrompt("what is this error?", "A settings window is open.");
+        Assert.Contains("settings window", prompt);
+        Assert.Contains("local", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("qwen2.5vl:7b", ShareScreenCore.PickVisionModel(["qwen2.5:14b"]));
+        Assert.Equal("qwen2.5vl:7b", ShareScreenCore.PickVisionModel(["qwen2.5vl:7b", "qwen2.5:14b"]));
+    }
+}
