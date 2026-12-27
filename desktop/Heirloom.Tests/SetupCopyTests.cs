@@ -135,6 +135,8 @@ public class SetupCopyTests
         var line = SetupCopy.FriendlyLine("Pulling llama3.1");
         Assert.Contains("talking mind", line, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("llama3.1", line, StringComparison.OrdinalIgnoreCase);
+        var floor = SetupCopy.FriendlyLine("Pulling qwen3.5:9b");
+        Assert.DoesNotContain("qwen3.5:9b", floor, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Pulling", line);
     }
 

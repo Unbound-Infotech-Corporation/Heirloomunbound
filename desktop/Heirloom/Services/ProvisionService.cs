@@ -256,9 +256,11 @@ public sealed class ProvisionService
     private async Task<bool> PullMindsAsync(bool pullVision, IProgress<string> progress, CancellationToken cancellationToken)
     {
         await _ollama.ProbeAsync(cancellationToken).ConfigureAwait(false);
-        if (_ollama.ChatModel is null)
+        var hardware = ModelTiers.EstimateLocal();
+        var wanted = ModelTiers.Recommend(hardware).DailyModel;
+        if (_ollama.ChatModel is null || ModelTiers.IsBelowFloor(_ollama.ChatModel))
         {
-            LastMessage = await _ollama.PullAsync(SetupCopy.TwinMindName, progress, cancellationToken).ConfigureAwait(false);
+            LastMessage = await _ollama.PullAsync(wanted, progress, cancellationToken).ConfigureAwait(false);
         }
         else
         {

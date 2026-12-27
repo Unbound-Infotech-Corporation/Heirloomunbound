@@ -1,0 +1,304 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Heirloom.Services;
+using Microsoft.UI.Xaml;
+
+namespace Heirloom.ViewModels;
+
+public partial class ChatFirstViewModel : ObservableObject
+{
+    private readonly AppHost _host;
+
+    public ChatFirstViewModel(AppHost host)
+    {
+        _host = host;
+        WorkstationMode = host.Settings.Current.WorkstationMode;
+        GrokBotOptIn = host.Settings.Current.GrokBotOptIn;
+        CursorBridgeOptIn = host.Settings.Current.CursorBridgeOptIn;
+        Hardware = ModelTiers.EstimateLocal(
+            string.Equals(host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase));
+        RecommendedTier = ModelTiers.Recommend(Hardware);
+        ModelGuide = ModelTiers.TwinGuide(Hardware);
+        CursorStatus = ExternalBridgeCore.DetectCursor().Detail;
+        RefreshChrome();
+    }
+
+    public IReadOnlyList<CapabilityGroup> Groups => ChatFirstCore.Groups;
+    public HardwareEstimate Hardware { get; }
+    public ModelTier RecommendedTier { get; }
+
+    public event EventHandler<ChatFirstRoute>? RouteApplied;
+    public event EventHandler<string>? DocumentRequested;
+    public event EventHandler<bool>? WorkstationChanged;
+
+    [ObservableProperty] private bool _workstationMode;
+    [ObservableProperty] private bool _grokBotOptIn;
+    [ObservableProperty] private bool _cursorBridgeOptIn;
+    [ObservableProperty] private bool _capabilitiesOpen;
+    [ObservableProperty] private bool _cardOpen;
+    [ObservableProperty] private bool _confirmOpen;
+    [ObservableProperty] private string _cardTitle = "";
+    [ObservableProperty] private string _cardLead = "";
+    [ObservableProperty] private string _cardSteps = "";
+    [ObservableProperty] private string _cardAction = "Continue with Twin";
+    [ObservableProperty] private string _confirmPrompt = "";
+    [ObservableProperty] private string _modelGuide = "";
+    [ObservableProperty] private string _cursorStatus = "";
+    [ObservableProperty] private string _headerLine = "Speaking As You";
+    [ObservableProperty] private string _focusedDocumentId = "";
+    [ObservableProperty] private int _cardStep;
+    private ChatFirstRoute? _active;
+    private bool _grokConfirmedThisTurn;
+
+    public Visibility ChatFirstVis => WorkstationMode || !string.IsNullOrWhiteSpace(FocusedDocumentId)
+        ? Visibility.Collapsed
+        : Visibility.Visible;
+
+    public Visibility WorkstationVis => WorkstationMode ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ChatMenuVis => WorkstationMode ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility FocusedDocVis => !WorkstationMode && !string.IsNullOrWhiteSpace(FocusedDocumentId)
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+    public Visibility CardVis => CardOpen ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ConfirmVis => ConfirmOpen ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CapabilitiesVis => CapabilitiesOpen ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanUseWorkstation => _host.CanEdit;
+    public bool MayLeaveLocalTwin => ExternalBridgeCore.MayLeaveLocalTwin(GrokBotOptIn, _grokConfirmedThisTurn);
+
+    partial void OnWorkstationModeChanged(bool value)
+    {
+        _host.Settings.Current.WorkstationMode = value;
+        _host.Settings.Save();
+        RefreshChrome();
+        WorkstationChanged?.Invoke(this, value);
+    }
+
+    partial void OnFocusedDocumentIdChanged(string value) => RefreshChrome();
+    partial void OnCardOpenChanged(bool value) => OnPropertyChanged(nameof(CardVis));
+    partial void OnConfirmOpenChanged(bool value) => OnPropertyChanged(nameof(ConfirmVis));
+    partial void OnCapabilitiesOpenChanged(bool value) => OnPropertyChanged(nameof(CapabilitiesVis));
+
+    partial void OnGrokBotOptInChanged(bool value)
+    {
+        _host.Settings.Current.GrokBotOptIn = value;
+        _host.Settings.Save();
+        if (!value)
+        {
+            _grokConfirmedThisTurn = false;
+        }
+    }
+
+    partial void OnCursorBridgeOptInChanged(bool value)
+    {
+        _host.Settings.Current.CursorBridgeOptIn = value;
+        _host.Settings.Save();
+    }
+
+    public ChatFirstRoute? TryRoute(string text) => ChatFirstCore.TryRoute(text);
+
+    public void ApplyMenu(string capabilityId) => ApplyRoute(ChatFirstCore.FromMenu(capabilityId));
+
+    public void ApplyRoute(ChatFirstRoute route)
+    {
+        _active = route;
+        CapabilitiesOpen = false;
+        CardStep = 0;
+        CardTitle = TitleFor(route);
+        CardLead = route.TwinLead;
+        CardSteps = StepsFor(route);
+        CardAction = route.DocumentId is null ? "Stay with Twin" : "Open this step";
+        CardOpen = true;
+        ConfirmOpen = false;
+        _grokConfirmedThisTurn = false;
+
+        if (route.Kind is ChatFirstCore.KindWorkstation)
+        {
+            if (!_host.CanEdit)
+            {
+                CardLead = "Heir sitting stays with the Twin. Workstation Mode stays with the owner.";
+            }
+        }
+
+        if (route.NeedsConfirm)
+        {
+            ConfirmOpen = true;
+            ConfirmPrompt = route.Kind == ChatFirstCore.KindGrokBot
+                ? ExternalBridgeCore.PlanGrokConnect(GrokBotOptIn, confirmed: false).ConfirmPrompt
+                : "Prepare a Cursor handoff folder? Nothing is opened until you confirm.";
+        }
+
+        RouteApplied?.Invoke(this, route);
+    }
+
+    [RelayCommand]
+    public void ToggleCapabilities() => CapabilitiesOpen = !CapabilitiesOpen;
+
+    [RelayCommand]
+    public void PickCapability(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return;
+        }
+
+        ApplyMenu(id);
+    }
+
+    [RelayCommand]
+    public void ToggleWorkstation()
+    {
+        if (!_host.CanEdit)
+        {
+            return;
+        }
+
+        WorkstationMode = !WorkstationMode;
+        FocusedDocumentId = "";
+    }
+
+    [RelayCommand]
+    public void OpenSettings()
+    {
+        FocusedDocumentId = "settings";
+        DocumentRequested?.Invoke(this, "settings");
+    }
+
+    [RelayCommand]
+    public void OpenModels()
+    {
+        FocusedDocumentId = "models";
+        DocumentRequested?.Invoke(this, "models");
+    }
+
+    [RelayCommand]
+    public void OpenBackup()
+    {
+        FocusedDocumentId = "setup";
+        DocumentRequested?.Invoke(this, "setup");
+    }
+
+    [RelayCommand]
+    public void BackToConversation()
+    {
+        FocusedDocumentId = "";
+        CardOpen = false;
+        ConfirmOpen = false;
+    }
+
+    [RelayCommand]
+    public void ContinueCard()
+    {
+        if (_active is null)
+        {
+            return;
+        }
+
+        var item = ChatFirstCore.ById(_active.CapabilityId);
+        if (item is not null && CardStep < item.Steps.Count - 1)
+        {
+            CardStep++;
+            CardLead = item.Steps[CardStep];
+            return;
+        }
+
+        if (_active.Kind == ChatFirstCore.KindWorkstation && _host.CanEdit)
+        {
+            WorkstationMode = true;
+            CardOpen = false;
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_active.DocumentId))
+        {
+            FocusedDocumentId = _active.DocumentId;
+            DocumentRequested?.Invoke(this, _active.DocumentId);
+        }
+    }
+
+    [RelayCommand]
+    public void ConfirmBridge()
+    {
+        if (_active is null)
+        {
+            ConfirmOpen = false;
+            return;
+        }
+
+        ConfirmOpen = false;
+        if (_active.Kind == ChatFirstCore.KindGrokBot)
+        {
+            if (!GrokBotOptIn)
+            {
+                GrokBotOptIn = true;
+            }
+
+            _grokConfirmedThisTurn = true;
+            var plan = ExternalBridgeCore.PlanGrokConnect(true, true);
+            CardLead = plan.TwinLead;
+            CardOpen = true;
+            return;
+        }
+
+        if (_active.Kind == ChatFirstCore.KindCursor)
+        {
+            if (!CursorBridgeOptIn)
+            {
+                CursorBridgeOptIn = true;
+            }
+
+            var root = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "HeirloomUnbound",
+                "workstation");
+            var detect = ExternalBridgeCore.DetectCursor();
+            CursorStatus = detect.Detail;
+            var handoff = ExternalBridgeCore.WriteHandoff(root, "Owner asked the Twin to prepare a Cursor handoff.");
+            CardLead = handoff.TwinLead + " Folder: " + handoff.Folder;
+            CardOpen = true;
+        }
+    }
+
+    [RelayCommand]
+    public void DeclineBridge()
+    {
+        ConfirmOpen = false;
+        _grokConfirmedThisTurn = false;
+        CardLead = "Cancelled. Nothing left this local Twin.";
+        CardOpen = true;
+    }
+
+    [RelayCommand]
+    public void OpenCursorDownload()
+    {
+        ExternalBridgeCore.TryOpenDownloadPage(ExternalBridgeCore.CursorDownloadUrl);
+        CursorStatus = "Opened the official Cursor download page.";
+    }
+
+    public void RefreshChrome()
+    {
+        HeaderLine = WorkstationMode ? "Heirloom Unbound · Workstation" : "Speaking As You";
+        OnPropertyChanged(nameof(ChatFirstVis));
+        OnPropertyChanged(nameof(WorkstationVis));
+        OnPropertyChanged(nameof(ChatMenuVis));
+        OnPropertyChanged(nameof(FocusedDocVis));
+        OnPropertyChanged(nameof(CardVis));
+        OnPropertyChanged(nameof(ConfirmVis));
+        OnPropertyChanged(nameof(CapabilitiesVis));
+    }
+
+    private static string TitleFor(ChatFirstRoute route) =>
+        ChatFirstCore.ById(route.CapabilityId)?.Label
+        ?? route.Kind switch
+        {
+            ChatFirstCore.KindSettings => "Settings",
+            ChatFirstCore.KindModels => "Models & Storage",
+            ChatFirstCore.KindBackup => "Backup",
+            _ => "Heirloom Unbound",
+        };
+
+    private static string StepsFor(ChatFirstRoute route)
+    {
+        var item = ChatFirstCore.ById(route.CapabilityId);
+        return item is null ? route.TwinLead : string.Join("\n", item.Steps.Select((step, i) => $"{i + 1}. {step}"));
+    }
+}

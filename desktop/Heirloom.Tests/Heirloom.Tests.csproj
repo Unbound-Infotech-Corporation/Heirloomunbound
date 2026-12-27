@@ -36,5 +36,8 @@
     <Compile Include="..\Heirloom\Services\StudioScreens.cs" Link="StudioScreens.cs" />
     <Compile Include="..\Heirloom\Services\PhoneIntent.cs" Link="PhoneIntent.cs" />
     <Compile Include="..\Heirloom\Services\ThemeBrushWrite.cs" Link="ThemeBrushWrite.cs" />
+    <Compile Include="..\Heirloom\Services\ChatFirstCore.cs" Link="ChatFirstCore.cs" />
+    <Compile Include="..\Heirloom\Services\ModelTiers.cs" Link="ModelTiers.cs" />
+    <Compile Include="..\Heirloom\Services\ExternalBridgeCore.cs" Link="ExternalBridgeCore.cs" />
   </ItemGroup>
 </Project>

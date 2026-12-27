@@ -60,7 +60,7 @@ FEATURE_MODELS = (
             {"id": "ollama", "label": "Ollama on this PC"},
         ),
         "default": "auto",
-        "local_artifact": "llama3.1",
+        "local_artifact": "qwen3.5:9b",
     },
     {
         "id": "vision",

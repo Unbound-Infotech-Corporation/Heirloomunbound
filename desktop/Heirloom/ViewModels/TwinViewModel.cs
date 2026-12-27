@@ -88,6 +88,7 @@ public partial class TwinViewModel : ObservableObject
     public bool CanEdit => _host.CanEdit;
     public event EventHandler? Filed;
     public event EventHandler<VideoJobIntent>? VideoStudioRequested;
+    public event EventHandler<ChatFirstRoute>? ChatFirstRequested;
     public string LastOfferScript => _lastTwinReply;
 
     public void ApplyAudience()
@@ -582,6 +583,56 @@ public partial class TwinViewModel : ObservableObject
 
     public async Task SpeakAsync(string text) => await _host.Speak.SpeakAsync(text).ConfigureAwait(true);
 
+    public void ReceiveCapabilityCue(string lead)
+    {
+        if (string.IsNullOrWhiteSpace(lead))
+        {
+            return;
+        }
+
+        if (Lines.Count > 0 && Lines[^1].Role == "twin" && Lines[^1].Text == lead)
+        {
+            return;
+        }
+
+        Lines.Add(new ChatLine("twin", lead));
+        _lastTwinReply = lead;
+        Status = "Twin is guiding this step.";
+        AvatarState = "speaking";
+    }
+
+    public void OfferModelGuide(string guide)
+    {
+        if (string.IsNullOrWhiteSpace(guide) || !CanEdit)
+        {
+            return;
+        }
+
+        Lines.Add(new ChatLine("twin", guide));
+    }
+
+    private bool TryChatFirst(string text)
+    {
+        var route = ChatFirstCore.TryRoute(text);
+        if (route is null)
+        {
+            return false;
+        }
+
+        if (!CanEdit && route.CapabilityId is "letters" or "workstation" or "grok-bot" or "cursor")
+        {
+            var heir = "That stays with the owner. I can still sit with you and answer from what was filed.";
+            ClearNow();
+            Lines.Add(new ChatLine("twin", heir));
+            Status = heir;
+            return true;
+        }
+
+        ClearNow();
+        ChatFirstRequested?.Invoke(this, route);
+        return true;
+    }
+
     [RelayCommand(CanExecute = nameof(CanStop))]
     public void StopJob()
     {
@@ -704,6 +755,11 @@ public partial class TwinViewModel : ObservableObject
         }
 
         if (await TryVideoStudioAsync(text, cancellationToken).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        if (TryChatFirst(text))
         {
             return;
         }

@@ -27,11 +27,25 @@ public sealed partial class MainPage : Page
                 or nameof(StudioShellViewModel.CommandPaletteOpen)
                 or nameof(StudioShellViewModel.ActiveDocumentId)
                 or nameof(StudioShellViewModel.ShowCoach)
-                or nameof(StudioShellViewModel.ShowSetupReminder))
+                or nameof(StudioShellViewModel.ShowSetupReminder)
+                or nameof(StudioShellViewModel.ActiveDocumentId))
             {
                 SyncChrome();
             }
         };
+        ViewModel.ChatFirst.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ChatFirstViewModel.WorkstationMode)
+                or nameof(ChatFirstViewModel.FocusedDocumentId)
+                or nameof(ChatFirstViewModel.ChatFirstVis)
+                or nameof(ChatFirstViewModel.WorkstationVis)
+                or nameof(ChatFirstViewModel.ChatMenuVis)
+                or nameof(ChatFirstViewModel.FocusedDocVis))
+            {
+                SyncChrome();
+            }
+        };
+        ViewModel.ChatFirst.WorkstationChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyShellMode);
         ViewModel.Coach.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(VendorCoachViewModel.IsOpen))
@@ -58,7 +72,11 @@ public sealed partial class MainPage : Page
         }
 
         ViewModel.Assistant.Lines.CollectionChanged += (_, e) => ScrollLatest(AssistChatList, e);
-        ViewModel.Twin.Lines.CollectionChanged += (_, e) => ScrollLatest(TwinChatList, e);
+        ViewModel.Twin.Lines.CollectionChanged += (_, e) =>
+        {
+            ScrollLatest(TwinChatList, e);
+            ScrollLatest(ChatFirstTwinList, e);
+        };
         ViewModel.Caretaker.Lines.CollectionChanged += (_, e) => ScrollLatest(CaretakerChatList, e);
         await Task.Delay(900);
         ViewModel.DismissSplash();
@@ -94,12 +112,41 @@ public sealed partial class MainPage : Page
         Palette.Visibility = ViewModel.CommandPaletteOpen ? Visibility.Visible : Visibility.Collapsed;
         Coach.Visibility = ViewModel.ShowCoach && ViewModel.Coach.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         SetupReminder.Visibility = ViewModel.ShowSetupReminder ? Visibility.Visible : Visibility.Collapsed;
+        ApplyShellMode();
         foreach (var window in Documents())
         {
             if (window.DocumentId == ViewModel.ActiveDocumentId && window.Visibility == Visibility.Visible)
             {
                 Canvas.SetZIndex(window, ++_z);
             }
+        }
+    }
+
+    private void ApplyShellMode()
+    {
+        var workstation = ViewModel.ChatFirst.WorkstationMode;
+        var focused = !workstation && !string.IsNullOrWhiteSpace(ViewModel.ChatFirst.FocusedDocumentId);
+        ChatFirstMenuBar.Visibility = workstation ? Visibility.Collapsed : Visibility.Visible;
+        WorkstationMenuBar.Visibility = workstation ? Visibility.Visible : Visibility.Collapsed;
+        ChatFirstShell.Visibility = !workstation && !focused ? Visibility.Visible : Visibility.Collapsed;
+        StudioBody.Visibility = workstation || focused ? Visibility.Visible : Visibility.Collapsed;
+        BackToChatButton.Visibility = focused ? Visibility.Visible : Visibility.Collapsed;
+        if (!workstation)
+        {
+            LeftRail.Visibility = Visibility.Collapsed;
+            RightRail.Visibility = Visibility.Collapsed;
+            TopRail.Visibility = Visibility.Collapsed;
+            Inspector.Visibility = Visibility.Collapsed;
+            InspectorSplit.Visibility = Visibility.Collapsed;
+            LeftDockCol.Width = new GridLength(0);
+            RightDockCol.Width = new GridLength(0);
+            TopDockRow.Height = new GridLength(0);
+            InspectorCol.Width = new GridLength(0);
+            InspectorSplitCol.Width = new GridLength(0);
+        }
+        else
+        {
+            ApplyDockLayout();
         }
     }
 

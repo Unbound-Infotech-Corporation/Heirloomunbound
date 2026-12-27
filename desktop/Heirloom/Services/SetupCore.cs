@@ -35,7 +35,7 @@ public static class SetupCopy
 {
     public const string WhisperUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin";
     public const string OllamaSetupUrl = "https://ollama.com/download/OllamaSetup.exe";
-    public const string TwinMindName = "llama3.1";
+    public const string TwinMindName = "qwen3.5:9b";
 
     public const long HearingBytes = 250L * 1024 * 1024;
     public const long MindBytes = 8L * 1024 * 1024 * 1024;
@@ -141,6 +141,8 @@ public static class SetupCopy
         line = line.Replace("Whisper", "hearing", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("Ollama", "the talking mind helper", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("llama3.1", "the talking mind", StringComparison.OrdinalIgnoreCase);
+        line = line.Replace("qwen3.5:9b", "the talking mind", StringComparison.OrdinalIgnoreCase);
+        line = line.Replace("qwen3:14b", "the talking mind", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("llava", "picture understanding", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("Provision finished", "Finished", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("Installing ", "Preparing ", StringComparison.OrdinalIgnoreCase);

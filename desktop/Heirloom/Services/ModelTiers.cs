@@ -1,0 +1,263 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+
+namespace Heirloom.Services;
+
+public sealed record HardwareEstimate(int RamGb, int VramGb, bool Dedicated, string Detail);
+
+public sealed record ModelTier(
+    string Id,
+    string Label,
+    string DailyModel,
+    IReadOnlyList<string> Models,
+    string? EscalateModel,
+    int MinRamGb,
+    int MinVramGb,
+    string Summary);
+
+/// <summary>
+/// Hardware-aware talking-mind tiers for Heirloom Unbound.
+/// Standard is the non-negotiable quality floor. Weak 1B–3B tags are never the default.
+/// </summary>
+public static class ModelTiers
+{
+    public const string FloorId = "standard";
+    public const string StandardDaily = "qwen3.5:9b";
+    public const string StandardAlt = "qwen3:14b";
+    public const string ProDaily = "qwen4:35b-a3b";
+    public const string ProHeavy = "qwen3.5:122b-a10b";
+    public const string ProHeavyAlt = "qwen3.8-flash-next:125b-a6b-q4_K_M";
+    public const string StudioDaily = "qwen3.5:122b-a10b";
+    public const string StudioAlt = "qwen3.8-flash-next";
+    public const string DedicatedDaily = "qwen3.5:397b-a17b";
+    public const string DedicatedAlt = "deepseek-v4-flash";
+
+    public static IReadOnlyList<ModelTier> All { get; } =
+    [
+        new(
+            "standard",
+            "Standard",
+            StandardDaily,
+            [StandardDaily, StandardAlt],
+            null,
+            16,
+            8,
+            "Quality floor. qwen3.5:9b or qwen3:14b on an 8–12 GB GPU or 16 GB RAM. Never a 1B–3B default."),
+        new(
+            "pro",
+            "Pro",
+            ProDaily,
+            [ProDaily, ProHeavy, ProHeavyAlt],
+            ProHeavy,
+            32,
+            24,
+            "qwen4:35b-a3b daily driver. Escalate to qwen3.5:122b-a10b or qwen3.8-flash-next on high-memory rigs."),
+        new(
+            "studio",
+            "Studio",
+            StudioDaily,
+            [StudioDaily, StudioAlt, ProHeavyAlt],
+            StudioAlt,
+            100,
+            48,
+            "100 GB+ class. qwen3.5:122b-a10b or qwen3.8-flash-next."),
+        new(
+            "dedicated",
+            "Dedicated PC / Twin Box",
+            DedicatedDaily,
+            [DedicatedDaily, DedicatedAlt],
+            DedicatedAlt,
+            128,
+            80,
+            "Twin Box class. qwen3.5:397b-a17b or deepseek-v4-flash."),
+    ];
+
+    public static ModelTier Floor => Resolve(FloorId);
+
+    public static ModelTier Resolve(string? id)
+    {
+        var key = string.IsNullOrWhiteSpace(id) ? FloorId : id.Trim();
+        return All.FirstOrDefault(t => t.Id.Equals(key, StringComparison.OrdinalIgnoreCase)) ?? Floor;
+    }
+
+    public static HardwareEstimate Estimate(int ramGb, int vramGb, bool dedicated = false, string detail = "")
+    {
+        var ram = Math.Max(0, ramGb);
+        var vram = Math.Max(0, vramGb);
+        var line = string.IsNullOrWhiteSpace(detail)
+            ? $"{ram} GB RAM, {vram} GB GPU"
+            : detail;
+        return new HardwareEstimate(ram, vram, dedicated, line);
+    }
+
+    public static HardwareEstimate EstimateLocal(bool dedicated = false)
+    {
+        var ram = ReadRamGb();
+        var vram = ReadVramGb();
+        return Estimate(ram, vram, dedicated, $"{ram} GB RAM, {vram} GB GPU");
+    }
+
+    public static ModelTier Recommend(HardwareEstimate hardware)
+    {
+        if (hardware.Dedicated || hardware.VramGb >= 80 || hardware.RamGb >= 128)
+        {
+            return Resolve("dedicated");
+        }
+
+        if (hardware.RamGb >= 100 || hardware.VramGb >= 48)
+        {
+            return Resolve("studio");
+        }
+
+        if (hardware.VramGb >= 24 || hardware.RamGb >= 32)
+        {
+            return Resolve("pro");
+        }
+
+        return Floor;
+    }
+
+    public static string DailyModel(HardwareEstimate hardware, bool escalate = false)
+    {
+        var tier = Recommend(hardware);
+        if (escalate && !string.IsNullOrWhiteSpace(tier.EscalateModel) && CanEscalate(hardware, tier))
+        {
+            return tier.EscalateModel!;
+        }
+
+        return tier.DailyModel;
+    }
+
+    public static bool CanEscalate(HardwareEstimate hardware, ModelTier? tier = null)
+    {
+        var chosen = tier ?? Recommend(hardware);
+        return chosen.Id switch
+        {
+            "pro" => hardware.VramGb >= 32 && hardware.RamGb >= 64,
+            "studio" => hardware.RamGb >= 100 || hardware.VramGb >= 48,
+            "dedicated" => true,
+            _ => false,
+        };
+    }
+
+    public static bool IsBelowFloor(string? modelTag)
+    {
+        var n = (modelTag ?? "").Trim().ToLowerInvariant();
+        if (n.Length == 0)
+        {
+            return true;
+        }
+
+        if (n.Contains("tinyllama", StringComparison.Ordinal)
+            || n.Contains("phi3:mini", StringComparison.Ordinal)
+            || n.Contains("gemma:2b", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|[:\-_])([1-3](\.\d+)?)b\b");
+    }
+
+    public static bool MeetsFloor(string? modelTag) => !IsBelowFloor(modelTag);
+
+    public static string TwinGuide(HardwareEstimate hardware)
+    {
+        var tier = Recommend(hardware);
+        var below = hardware.RamGb < Floor.MinRamGb && hardware.VramGb < Floor.MinVramGb;
+        var floorNote = below
+            ? " This computer is under the Standard floor, so I will still aim for Standard quality and say so plainly."
+            : "";
+        var escalate = CanEscalate(hardware, tier)
+            ? $" When a question needs deeper thinking I can escalate to {tier.EscalateModel}."
+            : "";
+        return $"This computer looks like {hardware.Detail}. I recommend {tier.Label}: {tier.DailyModel}.{escalate}{floorNote} Standard is the minimum quality for your Twin.";
+    }
+
+    public static IReadOnlyDictionary<string, object> PublicCatalog(HardwareEstimate? hardware = null)
+    {
+        var hw = hardware ?? Estimate(16, 8);
+        var recommended = Recommend(hw);
+        return new Dictionary<string, object>
+        {
+            ["floor"] = FloorId,
+            ["recommended"] = recommended.Id,
+            ["guide"] = TwinGuide(hw),
+            ["hardware"] = new Dictionary<string, object>
+            {
+                ["ram_gb"] = hw.RamGb,
+                ["vram_gb"] = hw.VramGb,
+                ["dedicated"] = hw.Dedicated,
+                ["detail"] = hw.Detail,
+            },
+            ["tiers"] = All.Select(t => new Dictionary<string, object?>
+            {
+                ["id"] = t.Id,
+                ["label"] = t.Label,
+                ["daily_model"] = t.DailyModel,
+                ["models"] = t.Models,
+                ["escalate_model"] = t.EscalateModel,
+                ["min_ram_gb"] = t.MinRamGb,
+                ["min_vram_gb"] = t.MinVramGb,
+                ["summary"] = t.Summary,
+            }).ToList(),
+        };
+    }
+
+    private static int ReadRamGb()
+    {
+        try
+        {
+            var bytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+            if (bytes <= 0)
+            {
+                return 16;
+            }
+
+            return Math.Max(1, (int)Math.Round(bytes / (1024d * 1024d * 1024d)));
+        }
+        catch
+        {
+            return 16;
+        }
+    }
+
+    private static int ReadVramGb()
+    {
+        try
+        {
+            var exe = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "nvidia-smi.exe" : "nvidia-smi";
+            using var proc = Process.Start(new ProcessStartInfo(exe, "--query-gpu=memory.total --format=csv,noheader,nounits")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (proc is null)
+            {
+                return 0;
+            }
+
+            var output = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(2000);
+            var first = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (first is null)
+            {
+                return 0;
+            }
+
+            var digits = new string(first.Where(c => char.IsDigit(c) || c == '.').ToArray());
+            if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var mib) || mib <= 0)
+            {
+                return 0;
+            }
+
+            return Math.Max(1, (int)Math.Round(mib / 1024d));
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+}

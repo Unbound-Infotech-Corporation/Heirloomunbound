@@ -19,6 +19,7 @@ public partial class ModelsViewModel : ObservableObject
     }
 
     public IReadOnlyList<DiskProfile> Profiles => DiskProfiles.All;
+    public IReadOnlyList<ModelTier> QualityTiers => ModelTiers.All;
 
     [ObservableProperty] private string _whisperStatus = "";
     [ObservableProperty] private string _ollamaStatus = "";
@@ -39,6 +40,9 @@ public partial class ModelsViewModel : ObservableObject
     [ObservableProperty] private bool _odysseusDeepResearch;
     [ObservableProperty] private string _odysseusUrl = "";
     [ObservableProperty] private string _odysseusToken = "";
+    [ObservableProperty] private string _qualityTier = "standard";
+    [ObservableProperty] private string _qualityGuide = "";
+    [ObservableProperty] private string _hardwareLine = "";
 
     partial void OnComputeTargetChanged(string value)
     {
@@ -60,6 +64,14 @@ public partial class ModelsViewModel : ObservableObject
         OllamaStatus = SetupCopy.FriendlyLine(_host.Ollama.Status);
         VaultStatus = _host.Vault.Status;
         DiskLine = ReadDisk();
+        var hardware = ModelTiers.EstimateLocal(
+            string.Equals(_host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase));
+        HardwareLine = hardware.Detail;
+        var recommended = ModelTiers.Recommend(hardware);
+        QualityTier = string.IsNullOrWhiteSpace(_host.Settings.Current.ModelTier)
+            ? recommended.Id
+            : _host.Settings.Current.ModelTier;
+        QualityGuide = ModelTiers.TwinGuide(hardware);
         await LoadBrainAsync().ConfigureAwait(true);
     }
 
@@ -266,6 +278,16 @@ public partial class ModelsViewModel : ObservableObject
 
     [RelayCommand]
     public void SetCompute(string target) => ComputeTarget = target;
+
+    [RelayCommand]
+    public void SetQualityTier(string tierId)
+    {
+        var tier = ModelTiers.Resolve(tierId);
+        QualityTier = tier.Id;
+        _host.Settings.Current.ModelTier = tier.Id;
+        _host.Settings.Save();
+        QualityGuide = tier.Summary;
+    }
 
     [RelayCommand]
     public void SetRole(string role) => MachineRole = role;
