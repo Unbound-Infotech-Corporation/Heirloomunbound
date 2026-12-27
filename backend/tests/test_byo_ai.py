@@ -90,6 +90,14 @@ def test_provider_payloads_are_formatted_without_echoing_keys():
     assert leaked["url"].startswith("https://api.openai.com/")
     switched = format_request("anthropic", "Hello", api_key=SECRET, model="gpt-4o-mini")
     assert switched["model"] == "claude-sonnet-4-5"
+    custom_named = format_request(
+        "custom",
+        "Hello",
+        api_key=SECRET,
+        model="gpt-4o-mini",
+        base_url="http://127.0.0.1:1234/v1",
+    )
+    assert custom_named["model"] == "gpt-4o-mini"
 
 
 def test_ask_uses_mocked_http_and_redacts_failures():

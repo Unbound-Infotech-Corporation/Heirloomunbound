@@ -63,16 +63,30 @@ public static class ShareScreenCore
             return false;
         }
 
-        return normalized is "stop sharing" or "stop share screen" or "stop sharing screen"
-            || normalized.Contains(" stop sharing", StringComparison.Ordinal)
-            || normalized.StartsWith("stop sharing", StringComparison.Ordinal)
-            || normalized.Contains("stop share screen", StringComparison.Ordinal);
+        if (normalized.Contains("dont stop sharing", StringComparison.Ordinal)
+            || normalized.Contains("don t stop sharing", StringComparison.Ordinal)
+            || normalized.Contains("do not stop sharing", StringComparison.Ordinal)
+            || normalized.Contains("never stop sharing", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 6)
+        {
+            return false;
+        }
+
+        return normalized is "stop sharing" or "please stop sharing" or "stop share screen"
+            or "please stop share screen" or "stop sharing screen" or "please stop sharing screen";
     }
 
-    public static bool LooksLikeCaptureFailure(string? text)
+    public static bool IsLookRequest(string? text)
     {
-        var raw = (text ?? "").Trim();
-        return raw.StartsWith("I could not ", StringComparison.OrdinalIgnoreCase);
+        var normalized = ChatFirstCore.Normalize(text ?? "");
+        return normalized is "can you see my screen" or "look at my screen" or "what is on my screen"
+            || normalized.Contains("can you see my screen", StringComparison.Ordinal)
+            || normalized.Contains("look at my screen", StringComparison.Ordinal);
     }
 
     public static bool MaySendCaptureExternally(bool sharing, bool externalConfirmed)

@@ -58,11 +58,14 @@ public static class ByoAiCore
             return DefaultModel(chosen);
         }
 
-        foreach (var other in Providers)
+        if (chosen != "custom")
         {
-            if (other != chosen && string.Equals(model, DefaultModel(other), StringComparison.OrdinalIgnoreCase))
+            foreach (var other in Providers)
             {
-                return DefaultModel(chosen);
+                if (other != chosen && string.Equals(model, DefaultModel(other), StringComparison.OrdinalIgnoreCase))
+                {
+                    return DefaultModel(chosen);
+                }
             }
         }
 

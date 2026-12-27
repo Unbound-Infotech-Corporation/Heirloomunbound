@@ -54,6 +54,10 @@ public class ByoAiCoreTests
 
         var switched = ByoAiCore.FormatRequest("anthropic", "Hello", Secret, "gpt-4o-mini");
         Assert.Equal("claude-sonnet-4-5", switched.Model);
+        var customNamed = ByoAiCore.FormatRequest("custom", "Hello", Secret, "gpt-4o-mini", "http://127.0.0.1:1234/v1");
+        Assert.Equal("gpt-4o-mini", customNamed.Model);
+        Assert.False(ByoAiCore.IsBareCue("ask claude whether this letter is kind"));
+        Assert.True(ByoAiCore.IsBareCue("ask claude"));
 
         var multiline = ByoAiCore.FormatRequest("openai", "Hello\nthere", Secret);
         Assert.Contains("\\n", multiline.BodyJson);

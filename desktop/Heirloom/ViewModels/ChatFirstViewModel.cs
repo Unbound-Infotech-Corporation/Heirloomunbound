@@ -16,9 +16,11 @@ public partial class ChatFirstViewModel : ObservableObject
         GrokBotOptIn = host.Settings.Current.GrokBotOptIn;
         CursorBridgeOptIn = host.Settings.Current.CursorBridgeOptIn;
         ByoAiOptIn = host.Settings.Current.ByoAiOptIn;
-        ByoAiProvider = host.Settings.Current.ByoAiProvider;
+        _hydratingByo = true;
         ByoAiModel = host.Settings.Current.ByoAiModel;
         ByoAiBaseUrl = host.Settings.Current.ByoAiBaseUrl;
+        ByoAiProvider = host.Settings.Current.ByoAiProvider;
+        _hydratingByo = false;
         ShareScreenOptIn = host.Settings.Current.ShareScreenOptIn;
         RefreshByoHint();
         Hardware = ModelTiers.EstimateLocal(
@@ -73,6 +75,7 @@ public partial class ChatFirstViewModel : ObservableObject
     private bool _grokConfirmedThisTurn;
     private bool _byoConfirmedThisTurn;
     private bool _shareConfirmed;
+    private bool _hydratingByo;
 
     public Visibility ChatFirstVis => WorkstationMode || !string.IsNullOrWhiteSpace(FocusedDocumentId)
         ? Visibility.Collapsed
@@ -145,16 +148,12 @@ public partial class ChatFirstViewModel : ObservableObject
     partial void OnByoAiProviderChanged(string value)
     {
         _host.Settings.Current.ByoAiProvider = value ?? "";
-        if (!string.IsNullOrWhiteSpace(value))
+        if (!_hydratingByo && !string.IsNullOrWhiteSpace(value))
         {
             try
             {
                 var chosen = ByoAiCore.NormalizeProvider(value);
                 ByoAiModel = ByoAiCore.ResolveModel(chosen, ByoAiModel);
-                if (chosen != "custom")
-                {
-                    ByoAiBaseUrl = "";
-                }
             }
             catch (ArgumentOutOfRangeException)
             {
@@ -162,7 +161,11 @@ public partial class ChatFirstViewModel : ObservableObject
             }
         }
 
-        _host.Settings.Save();
+        if (!_hydratingByo)
+        {
+            _host.Settings.Save();
+        }
+
         RefreshByoHint();
     }
 
@@ -243,16 +246,6 @@ public partial class ChatFirstViewModel : ObservableObject
 
         if (route.Kind == ChatFirstCore.KindShareScreen
             && (ShareScreenCore.IsStopRequest(LastUserText) || SharingScreen && ShareScreenCore.IsStopRequest(route.TwinLead)))
-        {
-            StopSharing();
-            ConfirmOpen = false;
-            CardOpen = true;
-            CardLead = "Stopped sharing. I cannot see this screen.";
-            RouteApplied?.Invoke(this, route);
-            return;
-        }
-
-        if (route.Kind == ChatFirstCore.KindShareScreen && SharingScreen)
         {
             StopSharing();
             ConfirmOpen = false;
@@ -492,7 +485,7 @@ public partial class ChatFirstViewModel : ObservableObject
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(ByoPrompt) || ChatFirstCore.TryRoute(ByoPrompt) is not null)
+            if (string.IsNullOrWhiteSpace(ByoPrompt) || ByoAiCore.IsBareCue(ByoPrompt))
             {
                 CardLead = "Type the question you want the other AI to see, then ask again. Nothing left this local Twin.";
                 CardOpen = true;

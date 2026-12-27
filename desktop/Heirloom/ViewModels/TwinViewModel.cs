@@ -631,6 +631,13 @@ public partial class TwinViewModel : ObservableObject
             return false;
         }
 
+        if (route.CapabilityId == "share-screen"
+            && ShareScreenActive?.Invoke() == true
+            && !ShareScreenCore.IsStopRequest(text))
+        {
+            return false;
+        }
+
         if (!CanEdit && route.CapabilityId is "letters" or "workstation" or "grok-bot" or "cursor" or "byo-ai" or "share-screen")
         {
             var heir = "That stays with the owner. I can still sit with you and answer from what was filed.";
@@ -776,7 +783,7 @@ public partial class TwinViewModel : ObservableObject
         if (ShareScreenActive?.Invoke() == true && CaptureScreenNoteAsync is not null)
         {
             var seen = await CaptureScreenNoteAsync().ConfigureAwait(true);
-            if (!string.IsNullOrWhiteSpace(seen) && !ShareScreenCore.LooksLikeCaptureFailure(seen))
+            if (!string.IsNullOrWhiteSpace(seen))
             {
                 localPrompt = ShareScreenCore.LocalVisionPrompt(asked, seen);
             }

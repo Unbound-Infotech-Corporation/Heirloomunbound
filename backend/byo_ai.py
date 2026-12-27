@@ -75,9 +75,10 @@ def resolve_model(provider: str, saved: str | None) -> str:
     model = (saved or "").strip()
     if not model:
         return DEFAULT_MODELS[chosen]
-    for other, default in DEFAULT_MODELS.items():
-        if other != chosen and default and model.lower() == default.lower():
-            return DEFAULT_MODELS[chosen]
+    if chosen != "custom":
+        for other, default in DEFAULT_MODELS.items():
+            if other != chosen and default and model.lower() == default.lower():
+                return DEFAULT_MODELS[chosen]
     return model
 
 

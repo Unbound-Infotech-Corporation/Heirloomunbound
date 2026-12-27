@@ -168,7 +168,11 @@ public static class ChatFirstCore
             return RouteFor(ById("byo-ai")!, "language") with { NeedsConfirm = true };
         }
 
-        if (ShareScreenCore.IsStopRequest(raw) || IsMatch(n, "share my screen", "can you see my screen", "share screen", "look at my screen", "stop sharing"))
+        if (ShareScreenCore.IsStopRequest(raw)
+            || (!n.Contains("do not stop sharing", StringComparison.Ordinal)
+                && !n.Contains("don t stop sharing", StringComparison.Ordinal)
+                && !n.Contains("never stop sharing", StringComparison.Ordinal)
+                && IsMatch(n, "share my screen", "can you see my screen", "share screen", "look at my screen", "stop sharing")))
         {
             var route = RouteFor(ById("share-screen")!, "language");
             return ShareScreenCore.IsStopRequest(raw)

@@ -49,11 +49,18 @@ def is_stop_request(text: str | None) -> bool:
     raw = " ".join((text or "").strip().lower().split())
     if not raw:
         return False
-    return (
-        raw in {"stop sharing", "stop share screen", "stop sharing screen"}
-        or "stop sharing" in raw
-        or "stop share screen" in raw
-    )
+    if any(neg in raw for neg in ("don't stop sharing", "dont stop sharing", "don't stop sharing", "do not stop sharing", "never stop sharing")):
+        return False
+    if len(raw.split()) > 6:
+        return False
+    return raw in {
+        "stop sharing",
+        "please stop sharing",
+        "stop share screen",
+        "please stop share screen",
+        "stop sharing screen",
+        "please stop sharing screen",
+    }
 
 
 def may_send_capture_externally(*, sharing: bool, external_confirmed: bool) -> bool:

@@ -4,6 +4,7 @@ from __future__ import annotations
 from chat_first import try_route
 from share_screen import (
     indicator,
+    is_stop_request,
     local_vision_prompt,
     may_capture,
     may_send_capture_externally,
@@ -42,6 +43,9 @@ def test_language_routes_share_screen():
     assert stop is not None and stop["capability_id"] == "share-screen"
     assert stop["needs_confirm"] is False
     assert please is not None and please["needs_confirm"] is False
+    assert is_stop_request("please stop sharing") is True
+    assert is_stop_request("don't stop sharing") is False
+    assert is_stop_request("I had to stop sharing the farm") is False
 
 
 def test_captures_never_leave_without_external_confirm():
