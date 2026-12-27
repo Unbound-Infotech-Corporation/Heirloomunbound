@@ -90,15 +90,25 @@ _FAMILY_WORD = re.compile(
     r"(?i)\b(?:mom|mother|mama|dad|father|papa|grandpa|grandma|grandfather|grandmother|"
     r"wife|husband|son|daughter|brother|sister|aunt|uncle|cousin)\b"
 )
-_PERSONAL_PRONOUN = re.compile(r"(?i)\b(?:my|our|we|i|me|mine|us|his|her|their)\b")
+_PERSONAL_PRONOUN = re.compile(
+    r"(?i)\b(?:my|our|we|i|me|mine|us|his|her|their|you|your|yours|he|she|they|him|them)\b"
+)
 _GENERAL_QUESTION = re.compile(
     r"(?i)^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
-    r"(?:why|how|what|who|when|where|which|explain|define|describe)\b"
+    r"(?:why|how|what|who|when|where|which|explain|define|describe|is|are)\b"
 )
 _LIFE_WORD = re.compile(
     r"(?i)\b(?:car|cars|dog|dad|father|mom|mother|childhood|grew up|grow up|named|"
     r"drive|drove|driven|family|brother|sister|wife|husband|son|daughter|born|"
     r"wedding|hometown|job)\b"
+)
+_MEMORY_CUE = re.compile(
+    r"(?i)\b(?:remember|recall|grew|lived|taught|happened|used to|childhood)\b"
+)
+_FACTUAL_CUE = re.compile(
+    r"(?i)\b(?:sky|blue|photosynthesis|capital|planet|earth|sun|moon|chemical|"
+    r"atom|gravity|ocean|rain|weather|science|percent|france|oxygen|water|"
+    r"light|rayleigh|scatter)\b"
 )
 
 _REMINDER = re.compile(
@@ -237,13 +247,11 @@ def is_obvious_task(text: str) -> bool:
         return False
     if _SMALL_TALK.match(raw) and not re.search(r"(?i)\b(my|our|we|i|me)\b", raw):
         return True
-    if is_obvious_general_knowledge(raw):
-        return True
     return False
 
 
 def has_personal_cues(text: str) -> bool:
-    """Family words or first-person recall. Used when the classifier cannot answer."""
+    """Family, first-person, twin-address, or heir pronouns. Used when the classifier cannot answer."""
     from memory_cards import asks_for_personal_memory
 
     raw = " ".join((text or "").split())
@@ -251,22 +259,19 @@ def has_personal_cues(text: str) -> bool:
         return False
     if asks_for_personal_memory(raw):
         return True
-    if _FAMILY_WORD.search(raw):
+    if _FAMILY_WORD.search(raw) or _LIFE_WORD.search(raw) or _MEMORY_CUE.search(raw):
         return True
     return bool(_PERSONAL_PRONOUN.search(raw))
 
 
 def is_obvious_general_knowledge(text: str) -> bool:
-    """Factual questions with no personal or family cue. Safe to skip the classifier."""
+    """Math or world-fact questions with no personal, family, or memory cue."""
     raw = " ".join((text or "").split())
     if not raw or has_personal_cues(raw):
         return False
     if _MATH_QUESTION.match(raw):
         return True
-    # Heir questions such as "What was his first car?" still need the memory path.
-    if _LIFE_WORD.search(raw):
-        return False
-    return bool(_GENERAL_QUESTION.match(raw))
+    return bool(_GENERAL_QUESTION.match(raw) and _FACTUAL_CUE.search(raw))
 
 
 async def classify_turn(text: str, *, ask: Optional[AskModel] = None) -> TurnClass:
@@ -299,8 +304,8 @@ async def classify_turn(text: str, *, ask: Optional[AskModel] = None) -> TurnCla
     except Exception as exc:  # noqa: BLE001
         ms = int((time.perf_counter() - started) * 1000)
         # A cold or busy local model must not turn "why is the sky blue?" into a
-        # missing family memory. Personal and family questions still fail closed.
-        if not has_personal_cues(raw):
+        # missing family memory. Everything else still fails closed.
+        if is_obvious_general_knowledge(raw):
             return TurnClass(False, "fail-open-general", ms=ms, error=str(exc)[:200])
         return TurnClass(True, "fail-closed", ms=ms, error=str(exc)[:200])
 

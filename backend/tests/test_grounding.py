@@ -64,7 +64,7 @@ def test_model_classifier_catches_what_keywords_miss():
     told = _run(grounding.classify_turn("Tell me about grandpa.", ask=model))
     assert told.personal is True and told.source == "model"
     plain = _run(grounding.classify_turn("What's the capital of France?", ask=model))
-    assert plain.personal is False and plain.source == "task"
+    assert plain.personal is False and plain.source == "model"
 
 
 def test_general_questions_skip_the_classifier():
@@ -94,15 +94,18 @@ def test_family_how_questions_stay_on_the_memory_path():
     assert grounding.is_obvious_task("hello family of curves") is True
 
 
-def test_general_why_skips_the_classifier():
-    async def broken(*args, **kwargs):
-        raise AssertionError("obvious general knowledge must not need the model")
+def test_general_why_still_reaches_the_classifier():
+    async def model(system, user, **kwargs):
+        return json.dumps({"personal": False})
 
-    found = _run(grounding.classify_turn("why does the sky look blue?", ask=broken))
+    found = _run(grounding.classify_turn("why does the sky look blue?", ask=model))
     assert found.personal is False
-    assert found.source == "task"
+    assert found.source == "model"
+    memory = _run(grounding.classify_turn("What happened that summer?", ask=model))
+    assert memory.source == "model"
     assert grounding.is_obvious_general_knowledge("why does the sky look blue?") is True
     assert grounding.is_obvious_general_knowledge("why did grandma leave") is False
+    assert grounding.is_obvious_general_knowledge("What happened that summer?") is False
 
 
 def test_classifier_payload_turns_thinking_off(monkeypatch):
@@ -157,18 +160,29 @@ def test_classifier_timeout_does_not_refuse_general_knowledge():
     async def timeout(*args, **kwargs):
         raise TimeoutError("classifier timed out")
 
-    found = _run(grounding.classify_turn("Is photosynthesis a chemical reaction?", ask=timeout))
+    found = _run(grounding.classify_turn("why does the sky look blue?", ask=timeout))
     assert found.personal is False
-    assert found.source in {"task", "fail-open-general"}
+    assert found.source == "fail-open-general"
 
-    # Force the model path: a statement with no personal cue still fail-opens.
-    found = _run(grounding.classify_turn("Photosynthesis converts light into sugar.", ask=timeout))
+    found = _run(grounding.classify_turn("Is photosynthesis a chemical reaction?", ask=timeout))
     assert found.personal is False
     assert found.source == "fail-open-general"
 
     personal = _run(grounding.classify_turn("Tell me about grandpa.", ask=timeout))
     assert personal.personal is True
     assert personal.source == "fail-closed"
+
+    twin = _run(grounding.classify_turn("What did you do after the war?", ask=timeout))
+    assert twin.personal is True
+    assert twin.source == "fail-closed"
+
+    heir = _run(grounding.classify_turn("Where did he grow up?", ask=timeout))
+    assert heir.personal is True
+    assert heir.source == "fail-closed"
+
+    vague = _run(grounding.classify_turn("What happened that summer?", ask=timeout))
+    assert vague.personal is True
+    assert vague.source == "fail-closed"
 
 
 def test_first_job_does_not_match_the_first_car_card():

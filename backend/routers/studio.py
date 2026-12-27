@@ -467,28 +467,52 @@ def _ollama_status(probe: dict | None, companion: dict | None) -> dict:
     )
 
 
-def _local_vision_models(probe: dict | None) -> list[str]:
-    """Installed Ollama tags from the companion probe, then this process's Ollama."""
-    names: list[str] = []
-    block = (probe or {}).get("ollama") if isinstance(probe, dict) else None
-    if isinstance(block, dict):
-        for item in block.get("models") or []:
-            name = str(item.get("name") if isinstance(item, dict) else item or "").strip()
-            if name:
-                names.append(name)
-    if names:
-        return names
-    from local_inference import ollama_base_url
+def _vision_host_url(user: dict, probe: dict | None) -> str:
+    """Host that Share Screen / complete_vision will actually call."""
+    from llm_provider import ollama_base_url, prefer_local
+    from studio_compute import resolve_ollama_url
 
-    return list_ollama_models(ollama_base_url())
+    if prefer_local():
+        return ollama_base_url()
+    resolved = resolve_ollama_url(user)
+    if resolved:
+        return resolved
+    block = (probe or {}).get("ollama") if isinstance(probe, dict) else None
+    if isinstance(block, dict) and str(block.get("url") or "").strip():
+        return str(block.get("url") or "").strip().rstrip("/")
+    return ollama_base_url()
+
+
+def _probe_models_for_host(probe: dict | None, host: str) -> list[str]:
+    block = (probe or {}).get("ollama") if isinstance(probe, dict) else None
+    if not isinstance(block, dict):
+        return []
+    probe_url = str(block.get("url") or "").strip().rstrip("/")
+    if probe_url and host and probe_url != host.rstrip("/"):
+        return []
+    names: list[str] = []
+    for item in block.get("models") or []:
+        name = str(item.get("name") if isinstance(item, dict) else item or "").strip()
+        if name:
+            names.append(name)
+    return names
+
+
+def _local_vision_models(user: dict, probe: dict | None) -> list[str]:
+    """Installed tags on the same Ollama host that vision inference uses."""
+    host = _vision_host_url(user, probe)
+    live = list_ollama_models(host)
+    if live:
+        return live
+    return _probe_models_for_host(probe, host)
 
 
 def _vision_readiness(chosen_backend: str, user: dict, cloud: dict, companion: dict, probe: dict | None) -> dict:
     """Local Share Screen vision wins over a missing hosted key."""
-    from llm_provider import ollama_vision_model
+    from llm_provider import box_mode, ollama_vision_model
 
     block = _ollama_status(probe, companion)
-    models = _local_vision_models(probe if isinstance(probe, dict) else companion)
+    models = _local_vision_models(user, probe if isinstance(probe, dict) else companion)
     local = local_vision_status(
         models,
         preferred=ollama_vision_model(),
@@ -511,7 +535,7 @@ def _vision_readiness(chosen_backend: str, user: dict, cloud: dict, companion: d
             "detail": str(local.get("detail") or ""),
             "model": str(local.get("model") or ""),
         }
-    if pick == "ollama" or bool(block.get("ready")):
+    if pick == "ollama" or box_mode():
         return {
             "effective": "ollama",
             "ready": False,
