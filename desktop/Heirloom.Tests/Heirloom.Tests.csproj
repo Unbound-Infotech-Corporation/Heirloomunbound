@@ -39,5 +39,7 @@
     <Compile Include="..\Heirloom\Services\ChatFirstCore.cs" Link="ChatFirstCore.cs" />
     <Compile Include="..\Heirloom\Services\ModelTiers.cs" Link="ModelTiers.cs" />
     <Compile Include="..\Heirloom\Services\ExternalBridgeCore.cs" Link="ExternalBridgeCore.cs" />
+    <Compile Include="..\Heirloom\Services\ByoAiCore.cs" Link="ByoAiCore.cs" />
+    <Compile Include="..\Heirloom\Services\ShareScreenCore.cs" Link="ShareScreenCore.cs" />
   </ItemGroup>
 </Project>

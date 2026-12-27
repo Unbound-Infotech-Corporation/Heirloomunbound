@@ -48,6 +48,7 @@ from routers import (
     big_update,
     billing,
     brain,
+    byo_ai,
     capture,
     caretaker,
     companion,
@@ -79,6 +80,7 @@ from routers import (
     presence,
     reminders,
     rooms,
+    share_screen,
     skills,
     social_import,
     sources,
@@ -145,11 +147,15 @@ async def _startup():
     app.state.routines_task = asyncio.create_task(_standing_routines_loop())
 
     async def _preload_local_model():
-        # A recreated Ollama needed ~56s before the first 14b token. Warm it
+        # A spinning HDD needed ~147s before the first Pro-model token. Warm it
         # in the background. Twin Box only; a remote brain URL is not called.
+        # HEIRLOOM_PRELOAD_LOCAL_MODEL=0 keeps tests off the network.
         try:
-            from brain_council import preload_configured_local_model
+            from brain_council import preload_configured_local_model, preload_enabled
 
+            if not preload_enabled():
+                logger.info("local model preload skipped: disabled")
+                return
             await preload_configured_local_model()
         except Exception as exc:  # noqa: BLE001
             logger.info("local model preload skipped: %s", type(exc).__name__)
@@ -285,6 +291,8 @@ api_router.include_router(avatar.router)
 api_router.include_router(email_router.router)
 api_router.include_router(oauth.router)
 api_router.include_router(desktop.router)
+api_router.include_router(byo_ai.router)
+api_router.include_router(share_screen.router)
 api_router.include_router(owner.router)
 api_router.include_router(vault.router)
 api_router.include_router(live.router)

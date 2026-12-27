@@ -88,6 +88,56 @@ def test_hardware_detect_never_crashes(monkeypatch):
     hardware_detect.reset_hardware_cache()
 
 
+def test_failed_vram_read_is_not_cached(monkeypatch):
+    import hardware_detect
+
+    hardware_detect.reset_hardware_cache()
+    reads = {"n": 0}
+
+    def vram():
+        reads["n"] += 1
+        return 0 if reads["n"] == 1 else 32
+
+    monkeypatch.setattr(hardware_detect, "detect_ram_gb", lambda: 64)
+    monkeypatch.setattr(hardware_detect, "detect_vram_gb", vram)
+    monkeypatch.setattr(hardware_detect, "_nvidia_smi_exe", lambda: "nvidia-smi")
+    first = hardware_detect.detect_hardware()
+    second = hardware_detect.detect_hardware()
+    assert first["vram_gb"] == 0
+    assert second["vram_gb"] == 32
+    hardware_detect.reset_hardware_cache()
+
+
+def test_windows_lock_does_not_read_a_held_byte(monkeypatch, tmp_path):
+    import file_lock
+
+    class FakeMsvcrt:
+        LK_NBLCK = 1
+        LK_LOCK = 2
+        LK_UNLCK = 3
+
+        def locking(self, fd, mode, nbytes):
+            return None
+
+    monkeypatch.setattr(file_lock, "fcntl", None)
+    monkeypatch.setattr(file_lock, "msvcrt", FakeMsvcrt())
+    path = tmp_path / ".store.lock"
+    path.write_text("0", encoding="utf-8")
+    handle = path.open("r+")
+    original_read = handle.read
+
+    def guarded_read(*args, **kwargs):
+        raise PermissionError("locked range")
+
+    handle.read = guarded_read  # type: ignore[method-assign]
+    try:
+        file_lock.lock_exclusive(handle)
+        file_lock.unlock(handle)
+    finally:
+        handle.read = original_read  # type: ignore[method-assign]
+        handle.close()
+
+
 def test_public_catalog_uses_detected_hardware(monkeypatch):
     import hardware_detect
     from model_tiers import public_catalog

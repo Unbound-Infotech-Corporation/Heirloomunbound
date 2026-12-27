@@ -7,6 +7,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from share_screen import is_negated_stop, is_stop_request
+
 GROUPS: tuple[dict[str, Any], ...] = (
     {
         "id": "story",
@@ -85,9 +87,25 @@ GROUPS: tuple[dict[str, Any], ...] = (
                 "twin_lead": "Cursor is an optional workstation tool. I can prepare a task brief and a project folder for you.",
                 "document_id": "code",
             },
+            {
+                "id": "byo-ai",
+                "label": "Ask another AI (BYO)",
+                "cue": "ask another ai",
+                "twin_lead": "Bring Your Own AI is optional. Nothing leaves this local Twin until you confirm.",
+                "document_id": None,
+            },
+            {
+                "id": "share-screen",
+                "label": "Share Screen",
+                "cue": "share my screen",
+                "twin_lead": "Share Screen stays off until you opt in. The picture stays on this computer.",
+                "document_id": None,
+            },
         ),
     },
 )
+
+_STOP_SHARE_PHRASES = frozenset({"stop sharing", "please stop sharing", "stop share screen"})
 
 _PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("settings", ("open settings", "open setting", "go to settings", "show settings")),
@@ -96,6 +114,8 @@ _PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("workstation", ("workstation mode", "open workstation", "open workstation mode")),
     ("grok-bot", ("connect grok bot", "connect grok", "use grok bot")),
     ("cursor", ("hand this off to cursor", "open cursor", "handoff to cursor", "build an app in cursor", "cursor workstation")),
+    ("byo-ai", ("ask another ai", "bring your own ai", "use my openai key", "ask claude", "ask grok", "ask gemini")),
+    ("share-screen", ("share my screen", "can you see my screen", "share screen", "look at my screen", "stop sharing", "please stop sharing", "stop share screen")),
     ("voice", ("clone my voice", "help me clone my voice", "voice clone", "make a likeness", "voice and avatar")),
     ("story", ("tell my story", "help me tell my story", "interview me", "tell your story")),
     ("vault", ("record a memory", "open memory vault", "file a memory", "open the vault", "open archive")),
@@ -109,6 +129,12 @@ _REQUEST_STARTS = {
     "clone",
     "connect",
     "hand",
+    "ask",
+    "share",
+    "look",
+    "stop",
+    "use",
+    "bring",
     "make",
     "write",
     "tell",
@@ -173,10 +199,17 @@ def try_route(text: str | None) -> dict[str, Any] | None:
         for phrase in phrases:
             needle = normalize(phrase)
             if _phrase_matches(normalized, needle):
+                if capability_id == "share-screen" and needle in _STOP_SHARE_PHRASES:
+                    if is_negated_stop(text) or not is_stop_request(text):
+                        continue
                 item = item_by_id(capability_id)
                 if item is None:
                     return None
-                return _route(item, "language")
+                routed = _route(item, "language")
+                if capability_id == "share-screen" and is_stop_request(text):
+                    routed["needs_confirm"] = False
+                    routed["twin_lead"] = "Stopped sharing. I cannot see this screen."
+                return routed
     return None
 
 
@@ -243,6 +276,8 @@ def _route(item: dict[str, Any], source: str) -> dict[str, Any]:
         "workstation": "workstation",
         "grok-bot": "grok-bot",
         "cursor": "cursor",
+        "byo-ai": "byo-ai",
+        "share-screen": "share-screen",
         "settings": "settings",
         "models": "models",
         "backup": "backup",
@@ -254,5 +289,5 @@ def _route(item: dict[str, Any], source: str) -> dict[str, Any]:
         "cue": item["cue"],
         "twin_lead": item["twin_lead"],
         "document_id": item["document_id"],
-        "needs_confirm": capability_id in {"grok-bot", "cursor"},
+        "needs_confirm": capability_id in {"grok-bot", "cursor", "byo-ai", "share-screen"},
     }

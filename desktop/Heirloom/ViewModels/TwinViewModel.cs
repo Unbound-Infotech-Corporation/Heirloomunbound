@@ -89,6 +89,9 @@ public partial class TwinViewModel : ObservableObject
     public event EventHandler? Filed;
     public event EventHandler<VideoJobIntent>? VideoStudioRequested;
     public event EventHandler<ChatFirstRoute>? ChatFirstRequested;
+    public event EventHandler? ShareScreenStopRequested;
+    public Func<bool>? ShareScreenActive { get; set; }
+    public Func<Task<string?>>? CaptureScreenNoteAsync { get; set; }
     public string LastOfferScript => _lastTwinReply;
 
     public void ApplyAudience()
@@ -613,13 +616,29 @@ public partial class TwinViewModel : ObservableObject
 
     private bool TryChatFirst(string text)
     {
+        if (ShareScreenCore.IsStopRequest(text))
+        {
+            ClearNow();
+            Lines.Add(new ChatLine("twin", "Stopped sharing. I cannot see this screen."));
+            Status = "Share Screen is off.";
+            ShareScreenStopRequested?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+
         var route = ChatFirstCore.TryRoute(text);
         if (route is null)
         {
             return false;
         }
 
-        if (!CanEdit && route.CapabilityId is "letters" or "workstation" or "grok-bot" or "cursor")
+        if (route.CapabilityId == "share-screen"
+            && ShareScreenActive?.Invoke() == true
+            && !ShareScreenCore.IsStopRequest(text))
+        {
+            return false;
+        }
+
+        if (!CanEdit && route.CapabilityId is "letters" or "workstation" or "grok-bot" or "cursor" or "byo-ai" or "share-screen")
         {
             var heir = "That stays with the owner. I can still sit with you and answer from what was filed.";
             ClearNow();
@@ -759,6 +778,17 @@ public partial class TwinViewModel : ObservableObject
             return;
         }
 
+        var asked = text;
+        var localPrompt = text;
+        if (ShareScreenActive?.Invoke() == true && CaptureScreenNoteAsync is not null)
+        {
+            var seen = await CaptureScreenNoteAsync().ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(seen))
+            {
+                localPrompt = ShareScreenCore.LocalVisionPrompt(asked, seen);
+            }
+        }
+
         if (await TryVideoStudioAsync(text, cancellationToken).ConfigureAwait(true))
         {
             return;
@@ -780,10 +810,10 @@ public partial class TwinViewModel : ObservableObject
             Persona,
             _host.Settings.Current.PersonalityNotes,
             _host.Settings.Current.ValuesNotes);
-        var pack = _host.Vault.BuildPack(text, core, grounded, audience);
+        var pack = _host.Vault.BuildPack(asked, core, grounded, audience);
         LastCitation = pack.CitationLine;
 
-        await FireMatchingSkillsAsync(text).ConfigureAwait(true);
+        await FireMatchingSkillsAsync(asked).ConfigureAwait(true);
         cancellationToken.ThrowIfCancellationRequested();
 
         var styleBlock = "";
@@ -814,14 +844,14 @@ public partial class TwinViewModel : ObservableObject
                 }
             }
 
-            grief = TwinSafety.AssessGrief(text, turns);
+            grief = TwinSafety.AssessGrief(asked, turns);
             var turnBlock = TwinSafety.GriefTurnBlock(grief);
             if (!string.IsNullOrEmpty(turnBlock))
             {
                 system += "\n" + turnBlock;
             }
         }
-        var prompt = "THEY SAID:\n" + text;
+        var prompt = "THEY SAID:\n" + localPrompt;
 
         string? reply = null;
         if (TwinPrompt.MissApplies(audience, grounded, pack.HasPassages))

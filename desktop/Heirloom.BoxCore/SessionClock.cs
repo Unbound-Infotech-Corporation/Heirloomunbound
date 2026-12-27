@@ -69,18 +69,21 @@ public static class SessionClock
 
 /// <summary>
 /// Cold qwen2.5:14b load measured 56.31s after Ollama was recreated (2026-11-11).
-/// The server draft cap is 120s. The desktop wait must outlast that cap.
+/// A 36 GB Pro model on a spinning HDD measured about 147s on BIGDEAL.
+/// The server draft cap is 180s. The desktop wait must outlast that cap.
 /// Warm replies are not delayed by these ceilings.
 /// </summary>
 public static class ChatWait
 {
     public static readonly TimeSpan ColdLoadSeen = TimeSpan.FromSeconds(56.31);
 
-    public static readonly TimeSpan LocalModel = TimeSpan.FromSeconds(120);
+    public static readonly TimeSpan HddColdLoadSeen = TimeSpan.FromSeconds(147);
 
-    public static readonly TimeSpan BoxReply = TimeSpan.FromSeconds(150);
+    public static readonly TimeSpan LocalModel = TimeSpan.FromSeconds(180);
 
-    public static readonly TimeSpan HttpClient = TimeSpan.FromSeconds(160);
+    public static readonly TimeSpan BoxReply = TimeSpan.FromSeconds(210);
+
+    public static readonly TimeSpan HttpClient = TimeSpan.FromSeconds(220);
 
     public static readonly TimeSpan ShowLoadingAfter = TimeSpan.FromSeconds(3);
 }

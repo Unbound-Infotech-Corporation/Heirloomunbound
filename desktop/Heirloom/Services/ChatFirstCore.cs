@@ -37,6 +37,8 @@ public static class ChatFirstCore
     public const string KindWorkstation = "workstation";
     public const string KindGrokBot = "grok-bot";
     public const string KindCursor = "cursor";
+    public const string KindByoAi = "byo-ai";
+    public const string KindShareScreen = "share-screen";
 
     public static IReadOnlyList<CapabilityGroup> Groups { get; } =
     [
@@ -96,6 +98,16 @@ public static class ChatFirstCore
                     "code",
                     ["I check whether Cursor is installed.", "I write a structured brief in a project folder.", "You open that folder in Cursor when you are ready."],
                     OwnerOnly: true),
+                Item("byo-ai", "workstation", "Ask another AI (BYO)", "ask another ai",
+                    "Bring Your Own AI is optional. Nothing leaves this local Twin until you confirm.",
+                    null,
+                    ["Opt in only if you already have a paid AI account.", "Add the key in Settings. It stays in Credential Locker.", "You confirm before any prompt leaves this local Twin."],
+                    OwnerOnly: true),
+                Item("share-screen", "workstation", "Share Screen", "share my screen",
+                    "Share Screen stays off until you opt in. The picture stays on this computer.",
+                    null,
+                    ["Turn Share Screen on only when you want the Twin to look.", "Confirm before the first capture.", "Stop sharing when you are done."],
+                    OwnerOnly: true),
             ]),
     ];
 
@@ -149,6 +161,25 @@ public static class ChatFirstCore
         if (IsMatch(n, "hand this off to cursor", "open cursor", "handoff to cursor", "build an app in cursor", "cursor workstation"))
         {
             return RouteFor(ById("cursor")!, "language") with { NeedsConfirm = true };
+        }
+
+        if (IsMatch(n, "ask another ai", "bring your own ai", "use my openai key", "ask claude", "ask grok", "ask gemini"))
+        {
+            return RouteFor(ById("byo-ai")!, "language") with { NeedsConfirm = true };
+        }
+
+        if (ShareScreenCore.IsStopRequest(raw))
+        {
+            return RouteFor(ById("share-screen")!, "language") with
+            {
+                NeedsConfirm = false,
+                TwinLead = "Stopped sharing. I cannot see this screen.",
+            };
+        }
+
+        if (IsMatch(n, "share my screen", "can you see my screen", "share screen", "look at my screen"))
+        {
+            return RouteFor(ById("share-screen")!, "language") with { NeedsConfirm = true };
         }
 
         if (IsMatch(n, "clone my voice", "help me clone my voice", "voice clone", "make a likeness", "voice and avatar"))
@@ -205,17 +236,20 @@ public static class ChatFirstCore
             item.Id is "workstation" ? KindWorkstation
                 : item.Id is "grok-bot" ? KindGrokBot
                 : item.Id is "cursor" ? KindCursor
+                : item.Id is "byo-ai" ? KindByoAi
+                : item.Id is "share-screen" ? KindShareScreen
                 : KindCapability,
             item.Id,
             source,
             item.Cue,
             item.TwinLead,
             item.DocumentId,
-            NeedsConfirm: item.Id is "grok-bot" or "cursor");
+            NeedsConfirm: item.Id is "grok-bot" or "cursor" or "byo-ai" or "share-screen");
 
     private static readonly HashSet<string> RequestStarts = new(StringComparer.Ordinal)
     {
         "help", "open", "record", "clone", "connect", "hand", "make", "write", "tell", "show", "go", "start", "please", "choose",
+        "ask", "share", "look", "stop", "use", "bring",
     };
 
     private static bool IsMatch(string normalized, params string[] phrases)

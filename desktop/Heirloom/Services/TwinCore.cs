@@ -707,6 +707,7 @@ public static class TwinFailure
         }
 
         return text.Contains("still loading", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("warming up", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Local twin (Ollama) failed", StringComparison.OrdinalIgnoreCase)
             || text.Contains("timed out", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Timeout", StringComparison.OrdinalIgnoreCase)

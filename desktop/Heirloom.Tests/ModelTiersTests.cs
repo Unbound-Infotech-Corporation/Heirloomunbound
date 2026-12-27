@@ -112,14 +112,15 @@ public class ModelTiersTests
         {
             Interlocked.Increment(ref reads);
             started.Set();
-            release.Wait(TimeSpan.FromSeconds(2));
+            release.Wait(TimeSpan.FromSeconds(5));
             return 0;
         };
         try
         {
             var first = Task.Run(() => ModelTiers.EstimateLocal());
-            Assert.True(started.Wait(TimeSpan.FromSeconds(2)));
+            Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
             var second = Task.Run(() => ModelTiers.EstimateLocal());
+            Assert.True(WaitForProbeWaiters(2, TimeSpan.FromSeconds(5)));
             var third = ModelTiers.EnsureLocalAsync();
             release.Set();
             await Task.WhenAll(first, second, third);
@@ -130,6 +131,7 @@ public class ModelTiersTests
         }
         finally
         {
+            release.Set();
             ModelTiers.ResetCacheForTests();
         }
     }
@@ -139,12 +141,15 @@ public class ModelTiersTests
     {
         ModelTiers.ResetCacheForTests();
         var reads = 0;
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
         ModelTiers.VramReaderForTests = () =>
         {
             var n = Interlocked.Increment(ref reads);
             if (n == 1)
             {
-                Thread.Sleep(200);
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(5));
                 return 0;
             }
 
@@ -153,7 +158,10 @@ public class ModelTiersTests
         try
         {
             var first = Task.Run(() => ModelTiers.EstimateLocal());
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
             var overlap = Task.Run(() => ModelTiers.EstimateLocal());
+            Assert.True(WaitForProbeWaiters(2, TimeSpan.FromSeconds(5)));
+            release.Set();
             await Task.WhenAll(first, overlap);
 
             Assert.Equal(1, reads);
@@ -165,8 +173,25 @@ public class ModelTiersTests
         }
         finally
         {
+            release.Set();
             ModelTiers.ResetCacheForTests();
         }
+    }
+
+    private static bool WaitForProbeWaiters(int expected, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (ModelTiers.ProbeWaitersForTests >= expected)
+            {
+                return true;
+            }
+
+            Thread.Sleep(5);
+        }
+
+        return ModelTiers.ProbeWaitersForTests >= expected;
     }
 
     [Fact]

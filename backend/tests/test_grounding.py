@@ -69,16 +69,38 @@ def test_model_classifier_catches_what_keywords_miss():
 
 def test_general_questions_skip_the_classifier():
     async def broken(*args, **kwargs):
-        raise AssertionError("math, sky, and greetings must not need the model")
+        raise AssertionError("math and greetings must not need the model")
 
     for text in (
         "what is 17 + 25?",
-        "why the sky looks blue",
         "Hello! How are you today?",
     ):
         found = _run(grounding.classify_turn(text, ask=broken))
         assert found.personal is False, text
         assert found.source == "task", text
+
+
+def test_family_how_questions_stay_on_the_memory_path():
+    async def model(system, user, **kwargs):
+        assert "grandpa" in user.lower()
+        return json.dumps({"personal": True})
+
+    found = _run(grounding.classify_turn("how did grandpa die", ask=model))
+    assert found.personal is True
+    assert found.source == "model"
+    assert grounding.is_obvious_task("how did grandpa die") is False
+    assert grounding.is_obvious_task("why did grandma leave") is False
+    assert grounding.is_obvious_task("what is 17 + 25?") is True
+    assert grounding.is_obvious_task("hello family of curves") is True
+
+
+def test_general_why_still_reaches_the_classifier():
+    async def model(system, user, **kwargs):
+        return json.dumps({"personal": False})
+
+    found = _run(grounding.classify_turn("why the sky looks blue", ask=model))
+    assert found.personal is False
+    assert found.source == "model"
 
 
 def test_classifier_payload_turns_thinking_off(monkeypatch):

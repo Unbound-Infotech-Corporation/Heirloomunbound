@@ -94,14 +94,23 @@ def detect_vram_gb() -> int:
 
 
 def detect_hardware(*, refresh: bool = False) -> dict[str, int]:
-    """RAM and VRAM in whole gigabytes. Cached after the first successful read."""
+    """RAM and VRAM in whole gigabytes. Failed or empty reads are not cached."""
     global _CACHE
     if _CACHE is not None and not refresh:
-        return dict(_CACHE)
+        cached_ram = int(_CACHE.get("ram_gb") or 0)
+        cached_vram = int(_CACHE.get("vram_gb") or 0)
+        gpu_tool = _nvidia_smi_exe() is not None
+        if cached_ram > 0 and (cached_vram > 0 or not gpu_tool):
+            return dict(_CACHE)
     ram = detect_ram_gb()
     vram = detect_vram_gb()
-    _CACHE = {"ram_gb": ram, "vram_gb": vram}
-    return dict(_CACHE)
+    found = {"ram_gb": ram, "vram_gb": vram}
+    gpu_tool = _nvidia_smi_exe() is not None
+    if ram > 0 and (vram > 0 or not gpu_tool):
+        _CACHE = dict(found)
+    else:
+        _CACHE = None
+    return found
 
 
 def reset_hardware_cache() -> None:

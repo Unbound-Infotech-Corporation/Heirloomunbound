@@ -29,6 +29,10 @@ BYO_FIELDS = (
     "fal_api_key",
     "openai_api_key",
     "resend_api_key",
+    "anthropic_api_key",
+    "xai_api_key",
+    "gemini_api_key",
+    "custom_ai_api_key",
 )
 
 

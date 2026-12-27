@@ -93,6 +93,10 @@ public partial class StudioShellViewModel : ObservableObject
             ChatFirst.CaptureSittingContext(Twin.Lines, Twin.LastOfferScript, route);
             ApplyChatFirstRoute(route);
         });
+        Twin.ShareScreenStopRequested += (_, _) => UiDispatch.Post(() => ChatFirst.StopSharing());
+        Twin.ShareScreenActive = () => ChatFirst.MayCaptureScreen;
+        Twin.CaptureScreenNoteAsync = CaptureShareScreenNoteAsync;
+        ChatFirst.ByoAskRequested += (_, prompt) => UiDispatch.Post(() => _ = AskByoAsync(prompt));
         ChatFirst.RouteApplied += (_, route) => UiDispatch.Post(() =>
         {
             ChatFirst.CaptureSittingContext(Twin.Lines, Twin.LastOfferScript, route);
@@ -517,6 +521,128 @@ public partial class StudioShellViewModel : ObservableObject
     {
         Twin.ReceiveCapabilityCue(ChatFirst.CardLead);
         StatusLine = ChatFirst.HeaderLine;
+    }
+
+    private async Task<string?> CaptureShareScreenNoteAsync()
+    {
+        if (!ChatFirst.MayCaptureScreen)
+        {
+            return null;
+        }
+
+        var jpeg = _host.Screen.CaptureJpeg();
+        if (jpeg.Length == 0)
+        {
+            return null;
+        }
+
+        await _host.Ollama.ProbeAsync().ConfigureAwait(true);
+        var model = ShareScreenCore.PickVisionModel(_host.Ollama.Models) ?? "qwen2.5vl:7b";
+        var seen = await _host.Ollama.CompleteVisionAsync(model, "Describe only what is visible on this screen.", jpeg).ConfigureAwait(true);
+        return string.IsNullOrWhiteSpace(seen) ? null : seen;
+    }
+
+    private async Task AskByoAsync(string prompt)
+    {
+        if (!ChatFirst.MayAskByoAi)
+        {
+            Twin.ReceiveCapabilityCue("Nothing leaves this local Twin until you confirm.");
+            return;
+        }
+
+        var key = ChatFirst.ReadByoKey();
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            Twin.ReceiveCapabilityCue("Add a provider key in Settings before I can ask another AI.");
+            ChatFirst.ConsumeByoConfirm();
+            return;
+        }
+
+        try
+        {
+            var request = ByoAiCore.FormatRequest(
+                string.IsNullOrWhiteSpace(ChatFirst.ByoAiProvider) ? "openai" : ChatFirst.ByoAiProvider,
+                string.IsNullOrWhiteSpace(prompt) ? "Please help with the last sitting." : prompt,
+                key,
+                ByoAiCore.ResolveModel(
+                    string.IsNullOrWhiteSpace(ChatFirst.ByoAiProvider) ? "openai" : ChatFirst.ByoAiProvider,
+                    ChatFirst.ByoAiModel),
+                ByoAiCore.ResolveBaseUrl(
+                    string.IsNullOrWhiteSpace(ChatFirst.ByoAiProvider) ? "openai" : ChatFirst.ByoAiProvider,
+                    ChatFirst.ByoAiBaseUrl));
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+            using var message = new HttpRequestMessage(HttpMethod.Post, request.Url)
+            {
+                Content = new StringContent(request.BodyJson, System.Text.Encoding.UTF8, "application/json"),
+            };
+            foreach (var header in request.Headers)
+            {
+                if (header.Key.Equals("content-type", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                message.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+
+            using var response = await http.SendAsync(message).ConfigureAwait(true);
+            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode)
+            {
+                Twin.ReceiveCapabilityCue("The other AI did not answer. " + ByoAiCore.Redact(body, key));
+                return;
+            }
+
+            Twin.ReceiveCapabilityCue(ExtractByoReply(ChatFirst.ByoAiProvider, body) ?? "The other AI returned an empty reply.");
+        }
+        catch (Exception ex)
+        {
+            Twin.ReceiveCapabilityCue("The other AI did not answer. " + ByoAiCore.Redact(ex.Message, key));
+        }
+        finally
+        {
+            ChatFirst.ConsumeByoConfirm();
+        }
+    }
+
+    private static string? ExtractByoReply(string? provider, string body)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var chosen = string.IsNullOrWhiteSpace(provider) ? "openai" : ByoAiCore.NormalizeProvider(provider);
+            if (chosen == "anthropic" && root.TryGetProperty("content", out var content) && content.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var item in content.EnumerateArray())
+                {
+                    if (item.TryGetProperty("text", out var text))
+                    {
+                        return text.GetString();
+                    }
+                }
+            }
+
+            if (chosen == "gemini" && root.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
+            {
+                var parts = candidates[0].GetProperty("content").GetProperty("parts");
+                if (parts.GetArrayLength() > 0 && parts[0].TryGetProperty("text", out var geminiText))
+                {
+                    return geminiText.GetString();
+                }
+            }
+
+            if (root.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
+            {
+                return choices[0].GetProperty("message").GetProperty("content").GetString();
+            }
+        }
+        catch
+        {
+            return null;
+        }
+
+        return null;
     }
 
     [RelayCommand]

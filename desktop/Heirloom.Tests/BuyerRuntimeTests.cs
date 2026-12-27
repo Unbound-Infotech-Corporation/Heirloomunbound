@@ -104,6 +104,8 @@ public class BuyerRuntimeTests
         Assert.True(ChatWait.BoxReply > ChatWait.ColdLoadSeen);
         Assert.True(ChatWait.HttpClient > ChatWait.BoxReply);
         Assert.True(ChatWait.LocalModel > ChatWait.ColdLoadSeen);
+        Assert.True(ChatWait.LocalModel > ChatWait.HddColdLoadSeen);
+        Assert.True(ChatWait.BoxReply > ChatWait.LocalModel);
     }
 
     [Fact]
@@ -123,6 +125,9 @@ public class BuyerRuntimeTests
         Assert.Equal(
             TwinFailure.ModelNotReady,
             TwinFailure.HonestReply(null, "Cloud HTTP 502: Local twin (Ollama) failed: the local model is still loading"));
+        Assert.Equal(
+            TwinFailure.ModelNotReady,
+            TwinFailure.HonestReply(null, "the local model is still warming up"));
         Assert.Equal(
             TwinFailure.ModelNotReady,
             TwinFailure.HonestReply("Ollama generate timed out (qwen2.5:14b).", null));

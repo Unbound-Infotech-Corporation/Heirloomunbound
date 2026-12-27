@@ -21,6 +21,10 @@ public static class ByoKeyFile
         "openai",
         "resend",
         "huggingface",
+        "anthropic",
+        "xai",
+        "gemini",
+        "custom",
     ];
 
     public static void RequireKnown(string name)

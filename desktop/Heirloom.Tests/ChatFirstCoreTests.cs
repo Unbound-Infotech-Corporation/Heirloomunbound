@@ -50,6 +50,8 @@ public class ChatFirstCoreTests
         Assert.Equal("Tell Your Story (Biographer)", ChatFirstCore.Groups[0].Label);
         Assert.Contains(ChatFirstCore.AllItems, item => item.Id == "grok-bot");
         Assert.Contains(ChatFirstCore.AllItems, item => item.Id == "cursor");
+        Assert.Contains(ChatFirstCore.AllItems, item => item.Id == "byo-ai");
+        Assert.Contains(ChatFirstCore.AllItems, item => item.Id == "share-screen");
     }
 
     [Fact]

@@ -95,8 +95,20 @@ public static class ModelTiers
     private static int? _cachedVramGb;
     private static int _zeroVramMisses;
     private static Task<int>? _inFlightProbe;
+    private static int _probeWaiters;
 
     internal static Func<int>? VramReaderForTests { get; set; }
+
+    internal static int ProbeWaitersForTests
+    {
+        get
+        {
+            lock (CacheGate)
+            {
+                return _probeWaiters;
+            }
+        }
+    }
 
     public static bool HasCachedHardware
     {
@@ -172,6 +184,7 @@ public static class ModelTiers
             _cachedVramGb = null;
             _zeroVramMisses = 0;
             _inFlightProbe = null;
+            _probeWaiters = 0;
         }
 
         VramReaderForTests = null;
@@ -212,9 +225,20 @@ public static class ModelTiers
 
             _inFlightProbe ??= Task.Run(ProbeAndRemember);
             pending = _inFlightProbe;
+            _probeWaiters++;
         }
 
-        return pending.GetAwaiter().GetResult();
+        try
+        {
+            return pending.GetAwaiter().GetResult();
+        }
+        finally
+        {
+            lock (CacheGate)
+            {
+                _probeWaiters--;
+            }
+        }
     }
 
     private static int ProbeAndRemember()
