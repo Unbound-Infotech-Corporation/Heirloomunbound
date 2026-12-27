@@ -16,7 +16,7 @@ public partial class ChatFirstViewModel : ObservableObject
         GrokBotOptIn = host.Settings.Current.GrokBotOptIn;
         CursorBridgeOptIn = host.Settings.Current.CursorBridgeOptIn;
         Hardware = ModelTiers.EstimateLocal(
-            string.Equals(host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase),
+            ModelTiers.WantsDedicatedTier(host.Settings.Current.MachineRole, host.Settings.Current.DedicatedConsent),
             probeGpu: false);
         RecommendedTier = ModelTiers.Recommend(Hardware);
         ModelGuide = ModelTiers.TwinGuide(Hardware);
@@ -391,7 +391,9 @@ public partial class ChatFirstViewModel : ObservableObject
     {
         try
         {
-            var dedicated = string.Equals(_host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase);
+            var dedicated = ModelTiers.WantsDedicatedTier(
+                _host.Settings.Current.MachineRole,
+                _host.Settings.Current.DedicatedConsent);
             var hardware = await ModelTiers.EnsureLocalAsync(dedicated).ConfigureAwait(true);
             Hardware = hardware;
             RecommendedTier = ModelTiers.Recommend(hardware);

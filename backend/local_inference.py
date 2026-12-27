@@ -15,6 +15,8 @@ from typing import Any, Optional
 
 import httpx
 
+from llm_provider import ollama_num_ctx, thinking_qwen
+
 OLLAMA_DEFAULT = "http://127.0.0.1:11434"
 OLLAMA_MODEL = os.environ.get("OLLAMA_TWIN_MODEL", "llama3.1")
 
@@ -63,12 +65,15 @@ async def ollama_chat(
         base_url = routed.url
         model = routed.model
         headers = dict(routed.headers)
+    chosen = model or OLLAMA_MODEL
     body = {
-        "model": model or OLLAMA_MODEL,
+        "model": chosen,
         "messages": payload_messages,
         "stream": False,
-        "options": {"temperature": 0.65, "num_predict": 512},
+        "options": {"temperature": 0.65, "num_predict": 512, "num_ctx": ollama_num_ctx()},
     }
+    if thinking_qwen(str(chosen)) or str(chosen).lower().startswith("gpt-oss"):
+        body["think"] = False if thinking_qwen(str(chosen)) else "low"
     url = f"{(base_url or ollama_base_url()).rstrip('/')}/api/chat"
     async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(url, json=body, headers=headers)

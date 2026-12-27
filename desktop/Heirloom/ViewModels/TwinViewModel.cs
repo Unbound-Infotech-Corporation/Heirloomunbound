@@ -754,12 +754,12 @@ public partial class TwinViewModel : ObservableObject
             return;
         }
 
-        if (await TryVideoStudioAsync(text, cancellationToken).ConfigureAwait(true))
+        if (TryChatFirst(text))
         {
             return;
         }
 
-        if (TryChatFirst(text))
+        if (await TryVideoStudioAsync(text, cancellationToken).ConfigureAwait(true))
         {
             return;
         }
@@ -838,7 +838,9 @@ public partial class TwinViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(reply) && !remoteTwin)
             {
                 await _host.Ollama.ProbeAsync(cancellationToken).ConfigureAwait(true);
-                var dedicated = string.Equals(_host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase);
+                var dedicated = ModelTiers.WantsDedicatedTier(
+                    _host.Settings.Current.MachineRole,
+                    _host.Settings.Current.DedicatedConsent);
                 string tier;
                 if (string.IsNullOrWhiteSpace(_host.Settings.Current.ModelTier))
                 {

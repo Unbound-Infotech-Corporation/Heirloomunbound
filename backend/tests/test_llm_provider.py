@@ -19,6 +19,7 @@ from llm_provider import (
     complete_text,
     complete_vision,
     is_cloud_choice,
+    ollama_chat_url,
     ollama_model,
     ollama_vision_model,
     openai_chat_url,
@@ -53,6 +54,12 @@ def test_openai_compatible_url_is_not_native_chat():
     assert "/api/chat" not in openai_chat_url("http://127.0.0.1:11434")
 
 
+def test_native_chat_url_honors_think_and_num_ctx():
+    assert ollama_chat_url("http://127.0.0.1:11434") == "http://127.0.0.1:11434/api/chat"
+    assert ollama_chat_url("http://ollama:11434/") == "http://ollama:11434/api/chat"
+    assert ollama_chat_url("http://ollama:11434/v1") == "http://ollama:11434/api/chat"
+
+
 def test_parse_openai_usage():
     parsed = parse_openai_chat({
         "model": "qwen2.5:7b",
@@ -72,6 +79,7 @@ def test_gpt_oss_is_local_and_thinks_low():
     seen = {}
 
     async def poster(url, body, timeout):
+        seen["url"] = url
         seen["body"] = dict(body)
         return {
             "model": body["model"],
@@ -97,15 +105,22 @@ def test_gpt_oss_is_local_and_thinks_low():
     assert "private trace" not in gpt.text
     assert seen["body"]["think"] == "low"
     assert seen["body"]["options"]["num_predict"] == 2500
-    assert seen["body"]["max_tokens"] == 2500
+    assert seen["body"]["options"]["num_ctx"] == 8192
 
     qwen3 = asyncio.run(_run("qwen3:32b"))
     assert seen["body"]["think"] is False
     assert seen["body"]["options"]["num_predict"] == 2500
+    assert seen["body"]["options"]["num_ctx"] == 8192
+
+    qwen4 = asyncio.run(_run("qwen4:35b-a3b"))
+    assert seen["body"]["think"] is False
+    assert seen["body"]["options"]["num_predict"] == 2500
+    assert seen["url"].endswith("/api/chat")
 
     box = asyncio.run(_run("qwen2.5:14b"))
     assert "think" not in seen["body"]
-    assert "options" not in seen["body"]
+    assert seen["body"]["options"]["num_ctx"] == 8192
+    assert "num_predict" not in seen["body"]["options"]
 
 
 def test_gpt_oss_thinking_markup_is_not_the_answer():
@@ -143,8 +158,9 @@ def test_complete_openai_chat_posts_and_notes_tokens():
         seen["timeout"] = timeout
         return {
             "model": body["model"],
-            "choices": [{"message": {"content": "from ollama"}}],
-            "usage": {"prompt_tokens": 4, "completion_tokens": 2},
+            "message": {"role": "assistant", "content": "from ollama"},
+            "prompt_eval_count": 4,
+            "eval_count": 2,
         }
 
     async def _run():
@@ -159,9 +175,10 @@ def test_complete_openai_chat_posts_and_notes_tokens():
 
     completed, usage = asyncio.run(_run())
     assert completed.text == "from ollama"
-    assert seen["url"].endswith("/v1/chat/completions")
+    assert seen["url"].endswith("/api/chat")
     assert seen["body"]["model"] == "qwen2.5:3b"
     assert seen["body"]["stream"] is False
+    assert seen["body"]["options"]["num_ctx"] == 8192
     assert usage["prompt_tokens"] == 4
     assert usage["completion_tokens"] == 2
     assert usage["model"] == "qwen2.5:3b"
@@ -207,6 +224,6 @@ def test_box_mode_uses_no_cloud_model_or_provider(monkeypatch):
     assert vision == "from the box"
     assert [row["body"]["model"] for row in seen] == [BOX_CHAT_MODEL, BOX_VISION_MODEL]
     blob = json.dumps(seen).lower()
-    assert all(row["url"].rstrip("/").endswith("/v1/chat/completions") for row in seen)
+    assert all(row["url"].rstrip("/").endswith("/api/chat") for row in seen)
     for banned in ("claude", "anthropic", "openai", "gemini", "gpt-"):
         assert banned not in blob

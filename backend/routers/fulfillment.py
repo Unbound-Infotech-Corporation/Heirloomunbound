@@ -18,7 +18,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from emergentintegrations.payments.stripe.checkout import StripeCheckout
+from emergent_compat import StripeCheckout
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from deps import db

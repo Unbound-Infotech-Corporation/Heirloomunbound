@@ -258,8 +258,9 @@ public sealed class ProvisionService
     private async Task<bool> PullMindsAsync(bool pullVision, IProgress<string> progress, CancellationToken cancellationToken)
     {
         await _ollama.ProbeAsync(cancellationToken).ConfigureAwait(false);
-        var dedicated = string.Equals(_settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(_settings.Current.InstallProfile, "dedicated", StringComparison.OrdinalIgnoreCase);
+        var dedicated = ModelTiers.WantsDedicatedTier(
+            _settings.Current.MachineRole,
+            _settings.Current.DedicatedConsent);
         var hardware = ModelTiers.EstimateLocal(dedicated);
         var wanted = ModelTiers.WantedDailyModel(_settings.Current.ModelTier, hardware);
         var selected = string.IsNullOrWhiteSpace(_settings.Current.ModelTier) ? ModelTiers.Recommend(hardware).Id : _settings.Current.ModelTier;

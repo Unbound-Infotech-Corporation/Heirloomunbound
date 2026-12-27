@@ -6,7 +6,9 @@ default. This module does not change Twin Box routing in model_router.py.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Optional
+
+from hardware_detect import detect_hardware
 
 FLOOR_ID = "standard"
 STANDARD_DAILY = "qwen3.5:9b"
@@ -73,10 +75,18 @@ def tier_by_id(tier_id: str | None) -> dict[str, Any]:
     return dict(TIERS[0])
 
 
+def dedicated_hardware_fits(ram_gb: int, vram_gb: int) -> bool:
+    """Dedicated / Twin Box models need the Dedicated floor, consent or not."""
+    ram = max(0, int(ram_gb or 0))
+    vram = max(0, int(vram_gb or 0))
+    floor = tier_by_id("dedicated")
+    return ram >= int(floor["min_ram_gb"]) or vram >= int(floor["min_vram_gb"])
+
+
 def recommend_tier(ram_gb: int, vram_gb: int, dedicated: bool = False) -> dict[str, Any]:
     ram = max(0, int(ram_gb or 0))
     vram = max(0, int(vram_gb or 0))
-    if dedicated or vram >= 80 or ram >= 128:
+    if (dedicated and dedicated_hardware_fits(ram, vram)) or vram >= 80 or ram >= 128:
         return tier_by_id("dedicated")
     if ram >= 100 or vram >= 48:
         return tier_by_id("studio")
@@ -131,7 +141,17 @@ def twin_guide(ram_gb: int, vram_gb: int, dedicated: bool = False) -> str:
     )
 
 
-def public_catalog(ram_gb: int = 16, vram_gb: int = 8, dedicated: bool = False) -> dict[str, Any]:
+def public_catalog(
+    ram_gb: Optional[int] = None,
+    vram_gb: Optional[int] = None,
+    dedicated: bool = False,
+) -> dict[str, Any]:
+    if ram_gb is None or vram_gb is None:
+        found = detect_hardware()
+        if ram_gb is None:
+            ram_gb = int(found.get("ram_gb") or 0)
+        if vram_gb is None:
+            vram_gb = int(found.get("vram_gb") or 0)
     recommended = recommend_tier(ram_gb, vram_gb, dedicated)
     return {
         "floor": FLOOR_ID,

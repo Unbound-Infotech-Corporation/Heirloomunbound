@@ -14,7 +14,7 @@ No POST/PATCH/DELETE on owner data — strictly read-only.
 from datetime import datetime, timezone
 from typing import Optional
 
-from emergentintegrations.llm.chat import LlmChat, UserMessage
+from emergent_compat import LlmChat, UserMessage
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 

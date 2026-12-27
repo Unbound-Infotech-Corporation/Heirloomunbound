@@ -26,7 +26,11 @@ public class ModelTiersTests
         Assert.Equal("qwen3.5:122b-a10b", ModelTiers.DailyModel(ModelTiers.Estimate(64, 32), escalate: true));
         Assert.Equal("studio", ModelTiers.Recommend(ModelTiers.Estimate(100, 24)).Id);
         Assert.Equal("dedicated", ModelTiers.Recommend(ModelTiers.Estimate(128, 80)).Id);
-        Assert.Equal("qwen3.5:397b-a17b", ModelTiers.Recommend(ModelTiers.Estimate(32, 24, dedicated: true)).DailyModel);
+        Assert.Equal("qwen4:35b-a3b", ModelTiers.Recommend(ModelTiers.Estimate(32, 24, dedicated: true)).DailyModel);
+        Assert.Equal("pro", ModelTiers.Recommend(ModelTiers.Estimate(64, 32, dedicated: true)).Id);
+        Assert.Equal("dedicated", ModelTiers.Recommend(ModelTiers.Estimate(128, 80, dedicated: true)).Id);
+        Assert.False(ModelTiers.WantsDedicatedTier("dedicated", dedicatedConsent: false));
+        Assert.True(ModelTiers.WantsDedicatedTier("dedicated", dedicatedConsent: true));
         Assert.Contains("deepseek-v4-flash", ModelTiers.Resolve("dedicated").Models);
     }
 
@@ -190,6 +194,7 @@ public class ModelTiersTests
         Assert.Equal("qwen3.5:122b-a10b", ModelTiers.WantedDailyModel("studio", ModelTiers.Estimate(16, 8)));
         Assert.Equal("qwen4:35b-a3b", ModelTiers.WantedDailyModel("", ModelTiers.Estimate(32, 24)));
         Assert.Equal("qwen3.5:9b", ModelTiers.WantedDailyModel("", ModelTiers.Estimate(16, 8)));
-        Assert.Equal("qwen3.5:397b-a17b", ModelTiers.Recommend(ModelTiers.Estimate(16, 8, dedicated: true)).DailyModel);
+        Assert.Equal("qwen3.5:9b", ModelTiers.Recommend(ModelTiers.Estimate(16, 8, dedicated: true)).DailyModel);
+        Assert.Equal("pro", ModelTiers.Recommend(ModelTiers.Estimate(64, 32)).Id);
     }
 }

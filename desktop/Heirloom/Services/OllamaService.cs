@@ -157,9 +157,20 @@ public sealed class OllamaService
     {
         try
         {
-            object payload = string.IsNullOrWhiteSpace(system)
-                ? new { model, prompt, stream = false }
-                : new { model, prompt, system, stream = false };
+            var options = new { num_ctx = 8192 };
+            object payload;
+            if (NeedsThinkOff(model))
+            {
+                payload = string.IsNullOrWhiteSpace(system)
+                    ? new { model, prompt, stream = false, think = false, options }
+                    : new { model, prompt, system, stream = false, think = false, options };
+            }
+            else
+            {
+                payload = string.IsNullOrWhiteSpace(system)
+                    ? new { model, prompt, stream = false, options }
+                    : new { model, prompt, system, stream = false, options };
+            }
             using var response = await _generate.PostAsJsonAsync("/api/generate", payload, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
@@ -188,6 +199,12 @@ public sealed class OllamaService
             LastError = "Ollama generate failed: " + ex.Message;
             return new OllamaComplete(null, LastError);
         }
+    }
+
+    internal static bool NeedsThinkOff(string? model)
+    {
+        var name = (model ?? "").Trim().ToLowerInvariant();
+        return name.StartsWith("qwen3", StringComparison.Ordinal) || name.StartsWith("qwen4", StringComparison.Ordinal);
     }
 
     public async Task<string?> CompleteVisionAsync(string model, string prompt, byte[] jpeg, CancellationToken cancellationToken = default)

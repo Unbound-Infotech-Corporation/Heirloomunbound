@@ -51,6 +51,8 @@ public class VideoStudioTests
     [InlineData("tell me a story")]
     [InlineData("create a life story")]
     [InlineData("video")]
+    [InlineData("record a memory")]
+    [InlineData("open memory vault")]
     public void Leaves_ordinary_talk_alone(string utterance)
     {
         Assert.False(VideoIntent.TryParse(utterance, out _));

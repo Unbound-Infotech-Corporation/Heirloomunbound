@@ -23,6 +23,15 @@ public class ChatFirstCoreTests
         Assert.NotNull(route);
         Assert.Equal("vault", route!.CapabilityId);
         Assert.Equal("archive", route.DocumentId);
+        Assert.False(VideoIntent.TryParse("record a memory", out _));
+    }
+
+    [Fact]
+    public void Enter_sends_and_shift_enter_keeps_a_newline()
+    {
+        Assert.True(ChatFirstCore.EnterSends(enterPressed: true, shiftHeld: false));
+        Assert.False(ChatFirstCore.EnterSends(enterPressed: true, shiftHeld: true));
+        Assert.False(ChatFirstCore.EnterSends(enterPressed: false, shiftHeld: false));
     }
 
     [Fact]

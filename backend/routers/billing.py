@@ -21,7 +21,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from emergentintegrations.payments.stripe.checkout import (
+from emergent_compat import (
     CheckoutSessionRequest,
     CheckoutSessionResponse,
     CheckoutStatusResponse,

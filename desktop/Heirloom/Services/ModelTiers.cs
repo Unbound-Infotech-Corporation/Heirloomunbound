@@ -287,9 +287,18 @@ public static class ModelTiers
         return null;
     }
 
+    public static bool DedicatedHardwareFits(int ramGb, int vramGb) =>
+        ramGb >= Resolve("dedicated").MinRamGb || vramGb >= Resolve("dedicated").MinVramGb;
+
+    public static bool WantsDedicatedTier(string? machineRole, bool dedicatedConsent) =>
+        dedicatedConsent
+        && string.Equals(machineRole, "dedicated", StringComparison.OrdinalIgnoreCase);
+
     public static ModelTier Recommend(HardwareEstimate hardware)
     {
-        if (hardware.Dedicated || hardware.VramGb >= 80 || hardware.RamGb >= 128)
+        if ((hardware.Dedicated && DedicatedHardwareFits(hardware.RamGb, hardware.VramGb))
+            || hardware.VramGb >= 80
+            || hardware.RamGb >= 128)
         {
             return Resolve("dedicated");
         }
