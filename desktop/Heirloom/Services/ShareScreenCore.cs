@@ -55,30 +55,37 @@ public static class ShareScreenCore
 
     public static bool MayCapture(bool sharing, bool confirmed) => sharing && confirmed;
 
+    public static bool IsNegatedStop(string? text)
+    {
+        var normalized = ChatFirstCore.Normalize(text ?? "");
+        return normalized.Contains("dont stop sharing", StringComparison.Ordinal)
+            || normalized.Contains("don t stop sharing", StringComparison.Ordinal)
+            || normalized.Contains("do not stop sharing", StringComparison.Ordinal)
+            || normalized.Contains("never stop sharing", StringComparison.Ordinal);
+    }
+
     public static bool IsStopRequest(string? text)
     {
         var normalized = ChatFirstCore.Normalize(text ?? "");
-        if (normalized.Length == 0)
-        {
-            return false;
-        }
-
-        if (normalized.Contains("dont stop sharing", StringComparison.Ordinal)
-            || normalized.Contains("don t stop sharing", StringComparison.Ordinal)
-            || normalized.Contains("do not stop sharing", StringComparison.Ordinal)
-            || normalized.Contains("never stop sharing", StringComparison.Ordinal))
+        if (normalized.Length == 0 || IsNegatedStop(text))
         {
             return false;
         }
 
         var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length > 6)
+        if (words.Length > 8)
         {
             return false;
         }
 
-        return normalized is "stop sharing" or "please stop sharing" or "stop share screen"
-            or "please stop share screen" or "stop sharing screen" or "please stop sharing screen";
+        if (!normalized.Contains("stop sharing", StringComparison.Ordinal)
+            && !normalized.Contains("stop share screen", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return words[0] is "stop" or "please" or "can" or "could" or "would" or "hey"
+            || normalized.EndsWith(" please", StringComparison.Ordinal);
     }
 
     public static bool IsLookRequest(string? text)

@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from share_screen import is_stop_request
+from share_screen import is_negated_stop, is_stop_request
 
 GROUPS: tuple[dict[str, Any], ...] = (
     {
@@ -192,6 +192,8 @@ def route_from_menu(capability_id: str) -> dict[str, Any]:
 def try_route(text: str | None) -> dict[str, Any] | None:
     normalized = normalize(text)
     if not normalized:
+        return None
+    if is_negated_stop(text):
         return None
     for capability_id, phrases in _PHRASES:
         for phrase in phrases:

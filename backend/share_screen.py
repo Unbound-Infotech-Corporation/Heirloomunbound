@@ -45,22 +45,22 @@ def may_capture(*, sharing: bool, confirmed: bool) -> bool:
     return bool(sharing and confirmed)
 
 
+def is_negated_stop(text: str | None) -> bool:
+    raw = " ".join((text or "").strip().lower().replace("'", "").split())
+    return any(neg in raw for neg in ("dont stop sharing", "do not stop sharing", "never stop sharing"))
+
+
 def is_stop_request(text: str | None) -> bool:
     raw = " ".join((text or "").strip().lower().split())
-    if not raw:
+    if not raw or is_negated_stop(text):
         return False
-    if any(neg in raw for neg in ("don't stop sharing", "dont stop sharing", "don't stop sharing", "do not stop sharing", "never stop sharing")):
+    words = raw.replace("'", "").split()
+    if len(words) > 8:
         return False
-    if len(raw.split()) > 6:
+    compact = " ".join(words)
+    if "stop sharing" not in compact and "stop share screen" not in compact:
         return False
-    return raw in {
-        "stop sharing",
-        "please stop sharing",
-        "stop share screen",
-        "please stop share screen",
-        "stop sharing screen",
-        "please stop sharing screen",
-    }
+    return words[0] in {"stop", "please", "can", "could", "would", "hey"} or compact.endswith(" please")
 
 
 def may_send_capture_externally(*, sharing: bool, external_confirmed: bool) -> bool:
