@@ -69,10 +69,10 @@ FEATURE_MODELS = (
         "backends": (
             {"id": "auto", "label": "Auto"},
             {"id": "cloud_claude", "label": "Claude vision (cloud)"},
-            {"id": "ollama", "label": "Ollama vision (llava)"},
+            {"id": "ollama", "label": "Ollama vision (local)"},
         ),
         "default": "auto",
-        "local_artifact": "llava",
+        "local_artifact": "qwen2.5vl",
     },
     {
         "id": "avatar",

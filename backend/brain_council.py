@@ -408,7 +408,7 @@ async def preload_configured_local_model(
     """
     from box_owner import box_mode
     from brain_route import current_settings
-    from llm_provider import complete_openai_chat
+    from llm_provider import BRAIN_KEEP_ALIVE, complete_openai_chat
 
     if not preload_enabled():
         note_warmup("skipped", detail="preload disabled")
@@ -434,6 +434,7 @@ async def preload_configured_local_model(
             pin_host=True,
             timeout=preload_timeout(),
             num_predict=8,
+            keep_alive=BRAIN_KEEP_ALIVE,
         )
     except Exception as exc:  # noqa: BLE001
         detail = describe_draft_error(exc)

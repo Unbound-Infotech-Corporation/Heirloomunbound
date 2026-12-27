@@ -90,6 +90,16 @@ _FAMILY_WORD = re.compile(
     r"(?i)\b(?:mom|mother|mama|dad|father|papa|grandpa|grandma|grandfather|grandmother|"
     r"wife|husband|son|daughter|brother|sister|aunt|uncle|cousin)\b"
 )
+_PERSONAL_PRONOUN = re.compile(r"(?i)\b(?:my|our|we|i|me|mine|us|his|her|their)\b")
+_GENERAL_QUESTION = re.compile(
+    r"(?i)^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
+    r"(?:why|how|what|who|when|where|which|explain|define|describe)\b"
+)
+_LIFE_WORD = re.compile(
+    r"(?i)\b(?:car|cars|dog|dad|father|mom|mother|childhood|grew up|grow up|named|"
+    r"drive|drove|driven|family|brother|sister|wife|husband|son|daughter|born|"
+    r"wedding|hometown|job)\b"
+)
 
 _REMINDER = re.compile(
     r"(?i)^\s*(?:hey[, ]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?"
@@ -227,7 +237,36 @@ def is_obvious_task(text: str) -> bool:
         return False
     if _SMALL_TALK.match(raw) and not re.search(r"(?i)\b(my|our|we|i|me)\b", raw):
         return True
+    if is_obvious_general_knowledge(raw):
+        return True
     return False
+
+
+def has_personal_cues(text: str) -> bool:
+    """Family words or first-person recall. Used when the classifier cannot answer."""
+    from memory_cards import asks_for_personal_memory
+
+    raw = " ".join((text or "").split())
+    if not raw:
+        return False
+    if asks_for_personal_memory(raw):
+        return True
+    if _FAMILY_WORD.search(raw):
+        return True
+    return bool(_PERSONAL_PRONOUN.search(raw))
+
+
+def is_obvious_general_knowledge(text: str) -> bool:
+    """Factual questions with no personal or family cue. Safe to skip the classifier."""
+    raw = " ".join((text or "").split())
+    if not raw or has_personal_cues(raw):
+        return False
+    if _MATH_QUESTION.match(raw):
+        return True
+    # Heir questions such as "What was his first car?" still need the memory path.
+    if _LIFE_WORD.search(raw):
+        return False
+    return bool(_GENERAL_QUESTION.match(raw))
 
 
 async def classify_turn(text: str, *, ask: Optional[AskModel] = None) -> TurnClass:
@@ -259,6 +298,10 @@ async def classify_turn(text: str, *, ask: Optional[AskModel] = None) -> TurnCla
         return TurnClass(value, "model", ms=ms)
     except Exception as exc:  # noqa: BLE001
         ms = int((time.perf_counter() - started) * 1000)
+        # A cold or busy local model must not turn "why is the sky blue?" into a
+        # missing family memory. Personal and family questions still fail closed.
+        if not has_personal_cues(raw):
+            return TurnClass(False, "fail-open-general", ms=ms, error=str(exc)[:200])
         return TurnClass(True, "fail-closed", ms=ms, error=str(exc)[:200])
 
 

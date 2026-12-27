@@ -29,6 +29,7 @@ if _SENTRY_DSN:
 from fastapi import APIRouter, FastAPI, Request
 
 from box_health import health_payload
+from box_logging import install_box_speech_log_filter
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
@@ -98,6 +99,7 @@ from storage import init_storage
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
+install_box_speech_log_filter()
 
 app = FastAPI(title="Digital Heirloom — AI Twin", version="0.3.0")
 
@@ -174,7 +176,9 @@ async def root():
 @api_router.get("/health")
 async def health():
     """Liveness for the Twin Box and the studio status bar. No secrets."""
-    return health_payload()
+    # The chat probe is blocking urllib. Keep it off the event loop so a slow
+    # or warming model cannot stall the first twin turn.
+    return await asyncio.to_thread(health_payload)
 
 
 @api_router.get("/health/ping")
