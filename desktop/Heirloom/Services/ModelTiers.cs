@@ -123,7 +123,7 @@ public static class ModelTiers
         }
         else
         {
-            vram = ProbeAndRemember();
+            vram = WaitForProbe();
         }
 
         return Estimate(ram, vram, dedicated, $"{ram} GB RAM, {vram} GB GPU");
@@ -159,7 +159,7 @@ public static class ModelTiers
 
         if (!HasCachedHardware)
         {
-            await Task.Run(() => EstimateLocal(dedicated)).ConfigureAwait(false);
+            await Task.Run(WaitForProbe).ConfigureAwait(false);
         }
 
         return CachedOrEstimate(dedicated);
@@ -200,31 +200,57 @@ public static class ModelTiers
         return false;
     }
 
-    private static int ProbeAndRemember()
+    private static int WaitForProbe()
     {
-        var measured = ReadVramGb();
+        Task<int> pending;
         lock (CacheGate)
         {
-            if (measured > 0)
+            if (_cachedVramGb is { } cached)
             {
-                _cachedVramGb = measured;
-                _zeroVramMisses = 0;
-            }
-            else if (_cachedVramGb is > 0)
-            {
-                measured = _cachedVramGb.Value;
-            }
-            else
-            {
-                _zeroVramMisses++;
-                if (_zeroVramMisses >= 2)
-                {
-                    _cachedVramGb = 0;
-                }
+                return cached;
             }
 
-            _inFlightProbe = null;
-            return _cachedVramGb ?? measured;
+            _inFlightProbe ??= Task.Run(ProbeAndRemember);
+            pending = _inFlightProbe;
+        }
+
+        return pending.GetAwaiter().GetResult();
+    }
+
+    private static int ProbeAndRemember()
+    {
+        try
+        {
+            var measured = ReadVramGb();
+            lock (CacheGate)
+            {
+                if (measured > 0)
+                {
+                    _cachedVramGb = measured;
+                    _zeroVramMisses = 0;
+                }
+                else if (_cachedVramGb is > 0)
+                {
+                    measured = _cachedVramGb.Value;
+                }
+                else
+                {
+                    _zeroVramMisses++;
+                    if (_zeroVramMisses >= 2)
+                    {
+                        _cachedVramGb = 0;
+                    }
+                }
+
+                return _cachedVramGb ?? measured;
+            }
+        }
+        finally
+        {
+            lock (CacheGate)
+            {
+                _inFlightProbe = null;
+            }
         }
     }
 

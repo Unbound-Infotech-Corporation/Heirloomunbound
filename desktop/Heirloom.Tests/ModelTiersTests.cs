@@ -98,6 +98,74 @@ public class ModelTiersTests
     }
 
     [Fact]
+    public async Task Concurrent_failed_probes_count_as_one_miss()
+    {
+        ModelTiers.ResetCacheForTests();
+        var reads = 0;
+        using var started = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        ModelTiers.VramReaderForTests = () =>
+        {
+            Interlocked.Increment(ref reads);
+            started.Set();
+            release.Wait(TimeSpan.FromSeconds(2));
+            return 0;
+        };
+        try
+        {
+            var first = Task.Run(() => ModelTiers.EstimateLocal());
+            Assert.True(started.Wait(TimeSpan.FromSeconds(2)));
+            var second = Task.Run(() => ModelTiers.EstimateLocal());
+            var third = ModelTiers.EnsureLocalAsync();
+            release.Set();
+            await Task.WhenAll(first, second, third);
+
+            Assert.Equal(2, reads);
+            Assert.True(ModelTiers.HasCachedHardware);
+            Assert.Equal(0, ModelTiers.CachedOrEstimate().VramGb);
+        }
+        finally
+        {
+            ModelTiers.ResetCacheForTests();
+        }
+    }
+
+    [Fact]
+    public async Task Overlapping_startup_failure_does_not_freeze_vram()
+    {
+        ModelTiers.ResetCacheForTests();
+        var reads = 0;
+        ModelTiers.VramReaderForTests = () =>
+        {
+            var n = Interlocked.Increment(ref reads);
+            if (n == 1)
+            {
+                Thread.Sleep(200);
+                return 0;
+            }
+
+            return 24;
+        };
+        try
+        {
+            var first = Task.Run(() => ModelTiers.EstimateLocal());
+            var overlap = Task.Run(() => ModelTiers.EstimateLocal());
+            await Task.WhenAll(first, overlap);
+
+            Assert.Equal(1, reads);
+            Assert.False(ModelTiers.HasCachedHardware);
+
+            var retry = ModelTiers.EstimateLocal();
+            Assert.Equal(24, retry.VramGb);
+            Assert.Equal("pro", ModelTiers.Recommend(retry).Id);
+        }
+        finally
+        {
+            ModelTiers.ResetCacheForTests();
+        }
+    }
+
+    [Fact]
     public async Task Ensure_local_waits_for_the_gpu_probe()
     {
         ModelTiers.ResetCacheForTests();
