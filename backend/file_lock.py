@@ -19,6 +19,22 @@ except ImportError:  # POSIX
     msvcrt = None  # type: ignore[assignment]
 
 
+def _ensure_lock_byte(handle: IO[Any]) -> None:
+    """Make sure the Windows lock range exists without reading a held lock."""
+    try:
+        handle.seek(0, 2)
+        if handle.tell() < 1:
+            handle.write("0")
+            handle.flush()
+    except OSError:
+        # Another process may already hold the mandatory byte lock.
+        pass
+    try:
+        handle.seek(0)
+    except OSError:
+        pass
+
+
 def lock_exclusive(handle: IO[Any]) -> None:
     """Block until this process holds an exclusive lock on ``handle``."""
     fd = handle.fileno()
@@ -27,10 +43,7 @@ def lock_exclusive(handle: IO[Any]) -> None:
         return
     if msvcrt is None:
         return
-    handle.seek(0)
-    if handle.read(1) == "":
-        handle.write("0")
-        handle.flush()
+    _ensure_lock_byte(handle)
     deadline = time.monotonic() + 30.0
     while True:
         try:
