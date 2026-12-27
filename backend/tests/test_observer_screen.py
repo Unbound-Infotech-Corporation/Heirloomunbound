@@ -191,6 +191,7 @@ def test_daemon_shares_one_pipeline_and_install_writes_the_source(monkeypatch):
     assert daemon.count("_consume_picture(") == 3
     assert "consider_frame(" not in daemon
     assert "ollama_see(" in daemon
+    assert '"num_ctx": ollama_num_ctx()' in daemon
     assert "status_fields(" in daemon
     assert "CAPTURE_DEVICE" in daemon
     install = (root / "box" / "install.sh").read_text(encoding="utf-8")

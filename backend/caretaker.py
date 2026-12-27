@@ -9,11 +9,14 @@ owner password file.
 from __future__ import annotations
 
 import json
+import os
 import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
+
+from llm_provider import BRAIN_KEEP_ALIVE, ollama_num_ctx
 
 FORBIDDEN_HOSTS = ("192.168.0.16", "192.168.0.19")
 NVML_LOST = "Failed to initialize NVML"
@@ -793,14 +796,13 @@ class HostOps(CaretakerOps):
         return _run(["docker", "restart", service], self._runner)
 
     def short_generation(self) -> str:
-        import os
-
         model = (os.environ.get("OLLAMA_TWIN_MODEL") or "qwen2.5:14b").strip() or "qwen2.5:14b"
         body = json.dumps({
             "model": model,
             "prompt": "Say ok.",
             "stream": False,
-            "options": {"num_predict": 8},
+            "keep_alive": BRAIN_KEEP_ALIVE,
+            "options": {"num_predict": 8, "num_ctx": ollama_num_ctx()},
         })
         return _run([
             "curl", "-fsS", "-m", "20",

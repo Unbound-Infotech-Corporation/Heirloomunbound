@@ -157,19 +157,20 @@ public sealed class OllamaService
     {
         try
         {
-            var options = new { num_ctx = 8192 };
+            var options = new { num_ctx = NumCtx() };
+            var keep_alive = "30m";
             object payload;
             if (NeedsThinkOff(model))
             {
                 payload = string.IsNullOrWhiteSpace(system)
-                    ? new { model, prompt, stream = false, think = false, options }
-                    : new { model, prompt, system, stream = false, think = false, options };
+                    ? new { model, prompt, stream = false, think = false, keep_alive, options }
+                    : new { model, prompt, system, stream = false, think = false, keep_alive, options };
             }
             else
             {
                 payload = string.IsNullOrWhiteSpace(system)
-                    ? new { model, prompt, stream = false, options }
-                    : new { model, prompt, system, stream = false, options };
+                    ? new { model, prompt, stream = false, keep_alive, options }
+                    : new { model, prompt, system, stream = false, keep_alive, options };
             }
             using var response = await _generate.PostAsJsonAsync("/api/generate", payload, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
@@ -207,6 +208,17 @@ public sealed class OllamaService
         return name.StartsWith("qwen3", StringComparison.Ordinal) || name.StartsWith("qwen4", StringComparison.Ordinal);
     }
 
+    internal static int NumCtx()
+    {
+        var raw = Environment.GetEnvironmentVariable("OLLAMA_NUM_CTX");
+        if (!int.TryParse(raw, out var value))
+        {
+            value = 8192;
+        }
+
+        return Math.Clamp(value, 2048, 32768);
+    }
+
     public async Task<string?> CompleteVisionAsync(string model, string prompt, byte[] jpeg, CancellationToken cancellationToken = default)
     {
         try
@@ -217,6 +229,8 @@ public sealed class OllamaService
                 prompt,
                 images = new[] { Convert.ToBase64String(jpeg) },
                 stream = false,
+                keep_alive = "30m",
+                options = new { num_ctx = NumCtx() },
             };
             using var response = await _generate.PostAsJsonAsync("/api/generate", payload, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
