@@ -278,18 +278,22 @@ def provision(
         ol = probe_ollama()
         if ol.get("ready"):
             models = ol.get("models") or []
-            if "twin" in wanted and not any(str(m).startswith("llama3") for m in models):
-                note("Pulling llama3.1 via Ollama (this is the local twin)…")
-                _run(["ollama", "pull", "llama3.1"], timeout=3600)
-            if "vision" in wanted and not any("llava" in str(m) for m in models):
-                note("Pulling llava via Ollama for screen vision…")
-                _run(["ollama", "pull", "llava"], timeout=3600)
+            if "twin" in wanted and not any(
+                str(m).startswith(("qwen3.5", "qwen3:14b", "qwen4", "qwen3.8")) for m in models
+            ):
+                note("Pulling the Standard talking mind via Ollama…")
+                _run(["ollama", "pull", "qwen3.5:9b"], timeout=3600)
+            if "vision" in wanted and not any(
+                "qwen2.5vl" in str(m) or "llava" in str(m) or "vision" in str(m) for m in models
+            ):
+                note("Pulling local Ollama vision (qwen2.5vl:7b) for Share Screen…")
+                _run(["ollama", "pull", "qwen2.5vl:7b"], timeout=3600)
             note("Ollama models checked.")
         else:
             if profile_id == "small":
-                note("Small install: Ollama is not required. Twin stays cloud Auto.")
+                note("Small install: hearing is ready. The Standard talking mind needs Medium or more disk.")
             else:
-                note("Ollama not running — cloud Claude stays in charge until you start it.")
+                note("Ollama is not running. Start it so the local Twin can answer. Hosted models stay optional.")
 
     wants_engines = bool(
         wanted & {"tts", "avatar", "voicebox", "qwen3_tts", "latentsync", "voice_clone"}

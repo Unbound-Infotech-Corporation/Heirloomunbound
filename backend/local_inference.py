@@ -18,7 +18,7 @@ import httpx
 from llm_provider import BRAIN_KEEP_ALIVE, ollama_num_ctx, thinking_qwen
 
 OLLAMA_DEFAULT = "http://127.0.0.1:11434"
-OLLAMA_MODEL = os.environ.get("OLLAMA_TWIN_MODEL", "llama3.1")
+OLLAMA_MODEL = os.environ.get("OLLAMA_TWIN_MODEL", "qwen3.5:9b")
 
 
 def ollama_base_url() -> str:

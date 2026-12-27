@@ -52,6 +52,8 @@ public class ChatFirstCoreTests
         Assert.Contains(ChatFirstCore.AllItems, item => item.Id == "cursor");
         Assert.Contains(ChatFirstCore.AllItems, item => item.Id == "byo-ai");
         Assert.Contains(ChatFirstCore.AllItems, item => item.Id == "share-screen");
+        Assert.Contains(ChatFirstCore.AllItems, item => item.Label == "Ask another AI");
+        Assert.DoesNotContain(ChatFirstCore.AllItems, item => item.Label.Contains("BYO", StringComparison.Ordinal));
     }
 
     [Fact]

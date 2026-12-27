@@ -525,7 +525,7 @@ def _vision_readiness(chosen_backend: str, user: dict, cloud: dict, companion: d
         return {
             "effective": "cloud_claude",
             "ready": ready,
-            "detail": "Claude vision via hosted key" if ready else "No hosted vision key",
+            "detail": "Optional hosted vision" if ready else "Local Ollama vision is the Share Screen path. Hosted vision stays optional.",
             "model": "",
         }
     if local.get("ready"):
@@ -546,7 +546,7 @@ def _vision_readiness(chosen_backend: str, user: dict, cloud: dict, companion: d
     return {
         "effective": "cloud_claude" if pick == "auto" else pick,
         "ready": ready,
-        "detail": "Claude vision via hosted key" if ready else "No hosted vision key",
+        "detail": "Optional hosted vision" if ready else "Local Ollama vision is the Share Screen path. Hosted vision stays optional.",
         "model": "",
     }
 

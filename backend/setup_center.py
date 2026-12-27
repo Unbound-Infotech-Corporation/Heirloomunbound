@@ -248,7 +248,7 @@ GUIDED_FLOWS: tuple[dict[str, Any], ...] = (
         "steps": (
             "Download Ollama for Windows.",
             "Install it and leave it running.",
-            "Heirloom pulls a local model. A hosted chat key is not required.",
+            "Heirloom Unbound pulls a Standard talking mind. A hosted chat key is not required. Set OLLAMA_MODELS if the models should live on another drive.",
         ),
     },
     {
@@ -525,7 +525,7 @@ def checklist(signals: dict[str, Any] | None) -> list[dict[str, Any]]:
             "tier",
             "Install size",
             "ready" if profile in tiers else "needs_you",
-            profile or "Choose Small, Medium, Large, or Dedicated.",
+            profile or "Choose Small, Medium, Large, or Dedicated PC. The talking mind starts at Standard quality.",
         ),
         row(
             "hearing",
@@ -537,7 +537,7 @@ def checklist(signals: dict[str, Any] | None) -> list[dict[str, Any]]:
             "mind",
             "Talking mind",
             "ready" if src.get("ollama_ready") else "needs_you",
-            "Local Ollama. The twin does not use a hosted chat model.",
+            "Local Ollama. Standard is the quality floor (qwen3.5:9b or qwen3:14b). Models can live on another drive.",
         ),
         row(
             "voice",
@@ -581,7 +581,7 @@ def checklist(signals: dict[str, Any] | None) -> list[dict[str, Any]]:
             "accounts",
             "Optional accounts",
             "optional",
-            "Hugging Face downloads, Resend, and smart-home sign-in. Chat-model keys are not part of this step.",
+            "Hugging Face downloads, Resend, and smart-home sign-in. Grok Bot, Cursor, Bring Your Own AI, and Share Screen stay optional in File → Settings.",
             optional=True,
         ),
     ]

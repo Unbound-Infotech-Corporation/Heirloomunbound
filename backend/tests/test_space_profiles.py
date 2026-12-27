@@ -143,7 +143,9 @@ def test_provision_manifest_small_has_no_gpu_and_large_documents_goods():
     assert large["approx_bytes"] >= 100 * 1024 ** 3
     assert large["whisper"] == "large-v3"
     art = {a["id"] for a in large["artifacts"]}
-    assert {"whisper-large-v3", "voicebox", "qwen3-tts-1-7b", "latentsync", "ollama-llava"} <= art
+    assert {"whisper-large-v3", "voicebox", "qwen3-tts-1-7b", "latentsync", "ollama-qwen25vl"} <= art
+    assert "ollama-llava" not in art
+    assert "llava" not in str(large)
     assert all(a.get("install") != "pinokio" for a in large["artifacts"])
 
     dedicated = provision_manifest("dedicated")
@@ -161,6 +163,10 @@ def test_catalog_exposes_aliases_and_unbound_branding():
     large = next(p for p in cat["space_profiles"] if p["id"] == "large")
     assert large["gb_min"] == 100
     assert "manifest" in large
+    blob = str(cat)
+    assert "llava" not in blob.lower()
+    assert "cloud Auto fallback" not in blob
+    assert "qwen2.5vl" in blob
 
 
 def test_provision_cli_recommends_without_downloading(capsys):

@@ -670,7 +670,7 @@ class MainWindow(QMainWindow):
                         pack.get("system") or "",
                         pack.get("history") or [],
                         user_text,
-                        model=(pack.get("ollama_model") or "llama3.1"),
+                        model=(pack.get("ollama_model") or "qwen3.5:9b"),
                     )
                 except Exception as exc:  # noqa: BLE001
                     print(f"[local_twin] {exc}")

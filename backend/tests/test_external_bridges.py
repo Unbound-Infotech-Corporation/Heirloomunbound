@@ -9,6 +9,7 @@ from external_bridges import (
     grok_bot_plan,
     may_leave_local_twin,
     write_cursor_handoff,
+    write_grok_handoff,
 )
 
 
@@ -19,6 +20,8 @@ def test_grok_bot_never_leaves_without_opt_in_and_confirm():
     assert waiting["may_leave_local_twin"] is False
     ready = grok_bot_plan(True, True)
     assert ready["may_leave_local_twin"] is True
+    assert "free tier" in grok_bot_plan(True, False)["confirm_prompt"].lower()
+    assert "Heirloom Unbound" in ready["twin_lead"]
     assert may_leave_local_twin(True, False) is False
     assert may_leave_local_twin(False, True) is False
     assert may_leave_local_twin(True, True) is True
@@ -40,3 +43,9 @@ def test_cursor_detect_and_handoff(tmp_path: Path):
     assert "Heirloom Unbound" in brief
     assert "Build a notes app" in brief
     assert handoff["cursor_installed"] is True
+
+    grok = write_grok_handoff(tmp_path, "Plan Saturday", "I can help.")
+    note = Path(grok["brief_path"]).read_text(encoding="utf-8")
+    assert "Heirloom Unbound" in note
+    assert "Plan Saturday" in note
+    assert grok["home_url"].startswith("https://grok.com")

@@ -38,6 +38,8 @@ public class ShareScreenCoreTests
         Assert.Equal(ChatFirstCore.KindShareScreen, see!.Kind);
         Assert.True(ShareScreenCore.IsStopRequest("please stop sharing"));
         Assert.True(ShareScreenCore.IsStopRequest("can you stop sharing"));
+        Assert.Equal("qwen2.5vl:7b", ShareScreenCore.PickVisionModel(["llava:7b", "qwen2.5vl:7b"]));
+        Assert.Equal("qwen2.5vl:3b", ShareScreenCore.PickVisionModel(["qwen2.5vl:3b"]));
         Assert.True(ShareScreenCore.IsStopRequest("stop sharing please"));
         Assert.False(ShareScreenCore.IsStopRequest("don't stop sharing"));
         Assert.False(ShareScreenCore.IsStopRequest("dont stop sharing"));

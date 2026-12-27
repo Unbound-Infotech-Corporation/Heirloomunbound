@@ -30,7 +30,7 @@ SPACE_PROFILES: tuple[dict[str, Any], ...] = (
         "gpu_required": False,
         "warm_engines": (),
         "machine_role": False,
-        "summary": "App, Whisper, Piper, lite vault. Twin/TTS/avatar stay cloud Auto.",
+        "summary": "App, Whisper, Piper, lite vault. Hearing works here. The Standard talking mind needs Medium or more disk.",
     },
     {
         "id": "medium",
@@ -43,7 +43,7 @@ SPACE_PROFILES: tuple[dict[str, Any], ...] = (
         "gpu_required": False,
         "warm_engines": ("ollama",),
         "machine_role": False,
-        "summary": "Small plus Ollama llama3.1 and one voice-clone path.",
+        "summary": "Small plus a Standard talking mind (qwen3.5:9b or qwen3:14b) and one voice-clone path.",
     },
     {
         "id": "large",

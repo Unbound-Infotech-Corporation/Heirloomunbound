@@ -860,7 +860,7 @@
                                 <Button Command="{x:Bind ViewModel.Models.SetQualityTierCommand}" CommandParameter="studio" Content="Studio" Style="{StaticResource StudioButtonSecondary}" />
                                 <Button Command="{x:Bind ViewModel.Models.SetQualityTierCommand}" CommandParameter="dedicated" Content="Dedicated PC" Style="{StaticResource StudioButtonSecondary}" />
                             </StackPanel>
-                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Standard is the quality floor: qwen3.5:9b or qwen3:14b. Pro, Studio, and Dedicated scale up with RAM and GPU memory." />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Standard is the quality floor: qwen3.5:9b or qwen3:14b. Pro, Studio, and Dedicated scale up with RAM and GPU memory. Ollama can keep models on another drive if you set OLLAMA_MODELS before pulling." />
                         </StackPanel>
                     </ScrollViewer>
                 </controls:StudioDocumentWindow>
@@ -2223,26 +2223,39 @@
                                     Style="{StaticResource StudioButtonQuiet}" />
                             </StackPanel>
                             <TextBlock Style="{StaticResource StudioOverline}" Text="Optional bridges" />
-                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Grok Bot and Cursor stay off until you opt in. The Twin asks before any context leaves this computer." />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Grok Bot, Cursor, and Bring Your Own AI stay off until you opt in. Your local Twin stays private and in charge. Confirm before any note or question leaves this computer." />
                             <Grid MinHeight="32" Width="320">
                                 <TextBlock VerticalAlignment="Center" Style="{StaticResource StudioOverline}" Text="Connect Grok Bot" />
                                 <ToggleSwitch HorizontalAlignment="Right" AutomationProperties.Name="Connect Grok Bot" IsOn="{x:Bind ViewModel.ChatFirst.GrokBotOptIn, Mode=TwoWay}" />
                             </Grid>
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Grok Bot is the grok.com helper. Free tier first. Paid only if you choose to upgrade. This is separate from a Grok (xAI) API key below." />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.GrokBotStatus, Mode=OneWay}" />
+                            <Button Command="{x:Bind ViewModel.ChatFirst.OpenGrokBotCommand}" Content="Open Grok Bot" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
                             <Grid MinHeight="32" Width="320">
                                 <TextBlock VerticalAlignment="Center" Style="{StaticResource StudioOverline}" Text="Cursor workstation" />
                                 <ToggleSwitch HorizontalAlignment="Right" AutomationProperties.Name="Cursor workstation" IsOn="{x:Bind ViewModel.ChatFirst.CursorBridgeOptIn, Mode=TwoWay}" />
                             </Grid>
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Cursor is an optional workstation tool. Heirloom Unbound writes a local task brief. You open that folder in Cursor when you are ready." />
                             <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.CursorStatus, Mode=OneWay}" />
-                            <Button Command="{x:Bind ViewModel.ChatFirst.OpenCursorDownloadCommand}" Content="Download Cursor" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Command="{x:Bind ViewModel.ChatFirst.CheckCursorCommand}" Content="Check Cursor" Style="{StaticResource StudioButtonQuiet}" />
+                                <Button Command="{x:Bind ViewModel.ChatFirst.OpenCursorDownloadCommand}" Content="Download Cursor" Style="{StaticResource StudioButtonQuiet}" />
+                            </StackPanel>
                             <TextBlock Style="{StaticResource StudioOverline}" Text="Bring Your Own AI" />
-                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Optional. Local models stay the default. Nothing leaves this local Twin until you confirm." />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="Optional Claude, OpenAI, Grok (xAI), Gemini, or an OpenAI-compatible endpoint. Local models stay the default. Nothing leaves this local Twin until you confirm." />
                             <Grid MinHeight="32" Width="320">
                                 <TextBlock VerticalAlignment="Center" Style="{StaticResource StudioOverline}" Text="Use my AI account" />
                                 <ToggleSwitch HorizontalAlignment="Right" AutomationProperties.Name="Bring Your Own AI" IsOn="{x:Bind ViewModel.ChatFirst.ByoAiOptIn, Mode=TwoWay}" />
                             </Grid>
                             <StackPanel Spacing="4">
                                 <TextBlock Style="{StaticResource StudioOverline}" Text="Provider" />
-                                <TextBox PlaceholderText="anthropic, openai, xai, gemini, or custom" Text="{x:Bind ViewModel.ChatFirst.ByoAiProvider, Mode=TwoWay}" />
+                                <ComboBox
+                                    HorizontalAlignment="Stretch"
+                                    PlaceholderText="Choose a provider"
+                                    DisplayMemberPath="Label"
+                                    SelectedValuePath="Id"
+                                    ItemsSource="{x:Bind ViewModel.ChatFirst.ByoProviders}"
+                                    SelectedValue="{x:Bind ViewModel.ChatFirst.ByoAiProvider, Mode=TwoWay}" />
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <TextBlock Style="{StaticResource StudioOverline}" Text="Model" />
@@ -2257,9 +2270,10 @@
                                 <PasswordBox PlaceholderText="Stored in Credential Locker" Password="{x:Bind ViewModel.ChatFirst.ByoAiKeyDraft, Mode=TwoWay}" />
                             </StackPanel>
                             <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.ByoAiHint, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource StudioMuted}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ChatFirst.ByoTestStatus, Mode=OneWay}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Command="{x:Bind ViewModel.ChatFirst.SaveByoKeyCommand}" Content="Save key" Style="{StaticResource StudioButtonQuiet}" />
-                                <Button Command="{x:Bind ViewModel.ChatFirst.TestByoKeyCommand}" Content="Test key" Style="{StaticResource StudioButtonQuiet}" />
+                                <Button Command="{x:Bind ViewModel.ChatFirst.TestByoKeyCommand}" Content="Test connection" Style="{StaticResource StudioButtonQuiet}" />
                                 <Button Command="{x:Bind ViewModel.ChatFirst.RemoveByoKeyCommand}" Content="Remove key" Style="{StaticResource StudioButtonQuiet}" />
                             </StackPanel>
                             <Grid MinHeight="32" Width="320">
@@ -2729,7 +2743,7 @@
                     <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="workstation" Content="Workstation and Add-Ons" Style="{StaticResource StudioButtonSecondary}" HorizontalAlignment="Left" />
                     <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="grok-bot" Content="Connect Grok Bot" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
                     <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="cursor" Content="Hand off to Cursor" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
-                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="byo-ai" Content="Ask another AI (BYO)" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
+                    <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="byo-ai" Content="Ask another AI" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
                     <Button Command="{x:Bind ViewModel.ChatFirst.PickCapabilityCommand}" CommandParameter="share-screen" Content="Share Screen" Style="{StaticResource StudioButtonQuiet}" HorizontalAlignment="Left" />
                 </StackPanel>
             </Border>

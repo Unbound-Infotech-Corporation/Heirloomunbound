@@ -63,7 +63,7 @@ public sealed class ProvisionService
         }
         else
         {
-            mapped.Report("Small install: the talking mind stays a cloud Auto fallback. Ollama is not required.");
+            mapped.Report("Small install: hearing is ready. The Standard talking mind needs Medium or more disk.");
         }
 
         if (profile.ProvisionFeatures.Any(f => f is "voicebox" or "qwen3_tts" or "latentsync" or "voice_clone" or "avatar"))
@@ -275,9 +275,9 @@ public sealed class ProvisionService
             progress.Report(LastMessage);
         }
 
-        if (pullVision && _ollama.IsReachable && !_ollama.Models.Any(m => m.Contains("llava", StringComparison.OrdinalIgnoreCase)))
+        if (pullVision && _ollama.IsReachable && !_ollama.Models.Any(ShareScreenCore.IsVisionModel))
         {
-            await _ollama.PullAsync("llava", progress, cancellationToken).ConfigureAwait(false);
+            await _ollama.PullAsync("qwen2.5vl:7b", progress, cancellationToken).ConfigureAwait(false);
         }
 
         await _ollama.ProbeAsync(cancellationToken).ConfigureAwait(false);

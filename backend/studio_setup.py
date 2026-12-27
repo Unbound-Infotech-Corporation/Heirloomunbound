@@ -1,9 +1,10 @@
 """First-run setup catalog: disk budgets, vendor email, phone pairing.
 
-Local models and vault live on the dedicated PC. Cloud vendors (ElevenLabs,
-D-ID, fal) require the owner to create their own account and complete any
-robot checks — Heirloom stores the resulting key. We do not automate
-third-party sign-up or captcha.
+Local models and the vault live on this PC. The talking mind starts at the
+Standard floor. Optional copied-voice vendors (ElevenLabs, D-ID, fal) stay
+off first-run: the owner creates any account and completes robot checks.
+Heirloom Unbound stores the resulting key. We do not automate third-party
+sign-up or captcha.
 """
 from __future__ import annotations
 
@@ -39,13 +40,13 @@ SPACE_PROFILES = (
         "voice_clone": (),
         "warm_engines": (),
         "machine_role": False,
-        "summary": "App, Whisper, Piper, and a lite vault. Twin, TTS, and avatar stay cloud Auto fallbacks.",
+        "summary": "App, Whisper, Piper, and a lite vault. Hearing works on this size. The Standard talking mind needs Medium or more disk.",
         "includes": (
             "Heirloom Unbound app",
             "faster-whisper base or tiny (~0.2 GB) — CPU is enough",
             "Piper voice (~0.1 GB) if installable",
             "Vault: daily summaries only",
-            "Twin / TTS / avatar: cloud Auto fallback — no Ollama, Voicebox, or LatentSync required",
+            "Talking mind: needs Medium or more so Standard quality can stay local",
         ),
     },
     {
@@ -94,7 +95,7 @@ SPACE_PROFILES = (
         "summary": "Full local stack: stronger twin, vision, both clone engines, and a talking likeness.",
         "includes": (
             "faster-whisper large-v3 (~3 GB)",
-            "Stronger twin + vision (Standard floor or higher + llava)",
+            "Stronger twin + local Ollama vision (qwen2.5vl:7b or qwen2.5vl:3b)",
             "Voicebox AND Qwen3-TTS 1.7B (coach or silent MSI/Docker/pip — never Pinokio)",
             "LatentSync talking likeness (+ MuseTalk when the license allows)",
             "Local beautify when present",
@@ -470,18 +471,18 @@ _PROVISION_ARTIFACTS: dict[str, dict] = {
         "install": "ollama-pull",
         "model": "qwen3.5:9b",
     },
-    "ollama-llava": {
-        "id": "ollama-llava",
+    "ollama-qwen25vl": {
+        "id": "ollama-qwen25vl",
         "kind": "vision",
-        "name": "Ollama llava",
-        "url": "https://ollama.com/library/llava",
-        "approx_bytes": 4_500_000_000,
+        "name": "Ollama qwen2.5vl:7b",
+        "url": "https://ollama.com/library/qwen2.5vl",
+        "approx_bytes": 6_000_000_000,
         "required": False,
         "fatal": False,
         "order": 31,
         "probe": "ollama",
         "install": "ollama-pull",
-        "model": "llava",
+        "model": "qwen2.5vl:7b",
     },
     "qwen3-tts-0-6b": {
         "id": "qwen3-tts-0-6b",
@@ -601,7 +602,7 @@ _PROFILE_ARTIFACT_IDS: dict[str, tuple[str, ...]] = {
         "whisper-large-v3",
         "piper",
         "ollama-llama31",
-        "ollama-llava",
+        "ollama-qwen25vl",
         "voicebox",
         "qwen3-tts-1-7b",
         "latentsync",
@@ -615,7 +616,7 @@ _PROFILE_ARTIFACT_IDS: dict[str, tuple[str, ...]] = {
         "whisper-large-v3",
         "piper",
         "ollama-llama31",
-        "ollama-llava",
+        "ollama-qwen25vl",
         "voicebox",
         "qwen3-tts-1-7b",
         "latentsync",
@@ -981,11 +982,19 @@ def setup_catalog() -> dict:
         ],
         "likeness_photos_needed": LIKENESS_PHOTOS_NEEDED,
         "vendor_signup_policy": (
-            "On the dedicated PC, after local models finish installing, a stay-on-top "
-            "guide opens. Heirloom copies your email, opens the official sign-up page, "
-            "then your inbox, then their API keys page, and watches the screen to "
-            "advance. You click Create account, I'm not a robot, and Verify — we cannot "
-            "drive their website, solve captchas, or read keys off the screen. Paste "
-            "the key into Heirloom."
+            "Optional copied-voice vendors stay off first-run. Local models come first. "
+            "If you later open the Settings guide, Heirloom Unbound copies your email, "
+            "opens the official sign-up page, then your inbox, then their API keys page, "
+            "and watches the screen to advance. You click Create account, I'm not a robot, "
+            "and Verify — we cannot drive their website, solve captchas, or read keys off "
+            "the screen. Paste the key into Heirloom Unbound."
+        ),
+        "optional_capabilities": (
+            "Grok Bot, Cursor, Bring Your Own AI, and Share Screen stay off until you opt in. "
+            "Your local Twin stays private and in charge."
+        ),
+        "ollama_models_hint": (
+            "Ollama stores models in its own folder. Set OLLAMA_MODELS to another drive "
+            "before pulling if this disk is small."
         ),
     }

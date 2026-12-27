@@ -9,10 +9,12 @@ import pytest
 from byo_ai import (
     ask_provider,
     format_request,
+    human_http_status,
     mask_status,
     may_leave_local_twin,
     plan,
     public_settings,
+    probe_connection,
 )
 from byo_secrets import store_key
 
@@ -30,7 +32,8 @@ def test_default_off_never_leaves_the_local_twin():
     assert missing["may_leave_local_twin"] is False
     ready = plan(True, True, True)
     assert ready["may_leave_local_twin"] is True
-    assert "Nothing leaves this local Twin until you confirm." in waiting["confirm_prompt"]
+    assert "Nothing leaves until you confirm." in waiting["confirm_prompt"]
+    assert "local Twin stays private" in waiting["confirm_prompt"]
 
 
 def test_status_never_returns_the_raw_key(monkeypatch):
@@ -120,9 +123,32 @@ def test_ask_uses_mocked_http_and_redacts_failures():
     failed = asyncio.run(ask_provider("openai", "Hello", api_key=SECRET, poster=boom))
     assert failed["ok"] is False
     assert SECRET not in failed["detail"]
-    assert "[redacted]" in failed["detail"]
+    assert "Provider HTTP" not in failed["detail"]
+    assert "401" not in failed["detail"]
 
 
 def test_missing_key_is_a_clear_error():
     with pytest.raises(ValueError):
         format_request("openai", "Hello", api_key="")
+
+
+def test_http_failures_are_human_and_hide_codes():
+    assert "401" not in human_http_status(401)
+    assert "key" in human_http_status(401).lower()
+    assert "429" not in human_http_status(429)
+    status = public_settings({"byo_ai_opt_in": False})
+    labels = {row["label"] for row in status["provider_choices"]}
+    assert "Claude (Anthropic)" in labels
+    assert "Grok (xAI)" in labels
+    assert status["privacy"].startswith("Your local Twin")
+
+
+def test_connection_uses_a_tiny_ping_and_human_success():
+    async def poster(url, headers, body, timeout):
+        assert body["messages"][0]["content"] == "Reply with the single word OK."
+        return {"choices": [{"message": {"content": "OK"}}]}
+
+    result = asyncio.run(probe_connection("openai", api_key=SECRET, poster=poster))
+    assert result["ok"] is True
+    assert "Connection worked" in result["detail"]
+    assert SECRET not in json.dumps(result)

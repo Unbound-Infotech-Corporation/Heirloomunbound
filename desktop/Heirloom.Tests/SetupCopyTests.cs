@@ -68,6 +68,9 @@ public class SetupCopyTests
         Assert.Equal("large", DiskProfiles.Resolve("studio").Id);
         Assert.Equal("medium", DiskProfiles.Resolve("nope").Id);
         Assert.Equal("dedicated", DiskProfiles.Resolve("dedicated").Id);
+        Assert.DoesNotContain("llava", DiskProfiles.Resolve("large").Includes[1], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("qwen2.5vl", DiskProfiles.Resolve("large").Includes[1], StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("cloud Auto", DiskProfiles.Resolve("small").Summary, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
