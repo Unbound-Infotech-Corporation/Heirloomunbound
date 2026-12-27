@@ -61,3 +61,9 @@ def test_catalog_keeps_product_name_and_groups():
     setup = setup_catalog()
     assert setup["product"] == "Heirloom Unbound"
     assert setup["chat_first"]["groups"][0]["id"] == "story"
+    workstation = next(group for group in catalog["groups"] if group["id"] == "workstation")
+    labels = [item["label"] for item in workstation["items"]]
+    assert "Ask another AI" in labels
+    assert "Ask another AI (BYO)" not in labels
+    assert "optional_capabilities" in setup
+    assert "OLLAMA_MODELS" in setup["ollama_models_hint"]

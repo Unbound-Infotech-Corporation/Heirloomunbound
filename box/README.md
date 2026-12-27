@@ -30,7 +30,7 @@ The installer sets `OLLAMA_TWIN_MODEL` from the first GPU's VRAM. Qwen2.5 weight
 | 20 GB up to under 40 GB | `qwen2.5:32b` |
 | 40 GB and above | `qwen2.5:72b` |
 
-No GPU, or a driver that is not answering yet, is 0 MiB and selects `qwen2.5:3b`. Change the model later by editing `/var/lib/heirloom/box.env` and re-running the installer. Leave `OLLAMA_TWIN_MODEL` unset on a non-box process and the code default stays `llama3.1`.
+No GPU, or a driver that is not answering yet, is 0 MiB and selects `qwen2.5:3b`. Change the model later by editing `/var/lib/heirloom/box.env` and re-running the installer. Leave `OLLAMA_TWIN_MODEL` unset on a non-box process and local inference aims at the Standard floor `qwen3.5:9b`. Twin Box keeps its own env model.
 
 With `--observer` on the reference box (RTX 3090, 24 GB, 32 GB RAM), the chat model is `qwen2.5:14b` and the vision model is `qwen2.5vl:7b`. `qwen2.5:32b` does not leave room for vision. The pair, the 19 GB estimate, and the unload schedule are in [OBSERVER.md](OBSERVER.md).
 

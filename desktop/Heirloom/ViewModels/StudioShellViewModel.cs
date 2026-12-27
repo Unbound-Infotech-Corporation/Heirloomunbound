@@ -589,7 +589,7 @@ public partial class StudioShellViewModel : ObservableObject
             var body = await response.Content.ReadAsStringAsync().ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)
             {
-                Twin.ReceiveCapabilityCue("The other AI did not answer. " + ByoAiCore.Redact(body, key));
+                Twin.ReceiveCapabilityCue(ByoAiCore.HumanHttpStatus((int)response.StatusCode));
                 return;
             }
 
@@ -597,7 +597,7 @@ public partial class StudioShellViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            Twin.ReceiveCapabilityCue("The other AI did not answer. " + ByoAiCore.Redact(ex.Message, key));
+            Twin.ReceiveCapabilityCue(ByoAiCore.HumanFault(ex.Message, key));
         }
         finally
         {

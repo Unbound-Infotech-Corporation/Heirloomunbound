@@ -15,15 +15,43 @@ public sealed record ByoAiRequest(
     string BodyJson,
     string Model);
 
+public sealed record ByoProviderChoice(string Id, string Label);
+
 /// <summary>
 /// Opt-in Bring Your Own AI for Heirloom Unbound.
 /// Local Twin models stay the default. Nothing leaves until the owner confirms.
 /// </summary>
 public static class ByoAiCore
 {
-    public const string ConfirmPrompt = "Nothing leaves this local Twin until you confirm.";
+    public const string ConfirmPrompt =
+        "Send this one question to your chosen AI? Your local Twin stays private and in charge. Nothing leaves until you confirm.";
+
+    public const string TestPrompt = "Reply with the single word OK.";
+    public const string TestOk = "Connection worked. Your local Twin stays private and in charge.";
 
     public static readonly string[] Providers = ["anthropic", "openai", "xai", "gemini", "custom"];
+
+    public static IReadOnlyList<ByoProviderChoice> ProviderChoices { get; } =
+    [
+        new("anthropic", "Claude (Anthropic)"),
+        new("openai", "OpenAI"),
+        new("xai", "Grok (xAI)"),
+        new("gemini", "Gemini (Google)"),
+        new("custom", "OpenAI-compatible endpoint"),
+    ];
+
+    public static string ProviderLabel(string? provider)
+    {
+        try
+        {
+            var chosen = NormalizeProvider(provider);
+            return ProviderChoices.First(choice => choice.Id == chosen).Label;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return "Bring Your Own AI";
+        }
+    }
 
     public static string NormalizeProvider(string? raw)
     {
@@ -95,14 +123,14 @@ public static class ByoAiCore
         if (!optedIn)
         {
             return new ByoAiPlan(false, false, configured, false,
-                "Bring Your Own AI stays off until you opt in. Your Twin remains local.",
+                "Bring Your Own AI stays off until you opt in. Your local Twin stays private and in charge.",
                 ConfirmPrompt);
         }
 
         if (!configured)
         {
             return new ByoAiPlan(true, false, false, false,
-                "Add a provider key in Settings before I can ask another AI. Nothing left this local Twin.",
+                "Add a provider key in File → Settings before I can ask another AI. Nothing left this local Twin.",
                 ConfirmPrompt);
         }
 
@@ -221,6 +249,42 @@ public static class ByoAiCore
             },
             "{\"model\":" + JsonString(modelName) + ",\"messages\":[{\"role\":\"user\",\"content\":" + JsonString(text) + "}]}",
             modelName);
+    }
+
+    public static string HumanHttpStatus(int statusCode) => statusCode switch
+    {
+        401 or 403 => "That provider did not accept the key. Check the key in Settings and try again.",
+        404 => "That provider could not find the model or endpoint. Check the model name and try again.",
+        429 => "That provider asked us to wait. Try the connection again in a moment.",
+        >= 500 => "That provider is having trouble right now. Try again shortly.",
+        _ => "The other AI did not answer. Check the key and model in Settings, then try again.",
+    };
+
+    public static string HumanFault(string? text, string? secret)
+    {
+        var raw = Redact(text, secret);
+        var lowered = raw.ToLowerInvariant();
+        if (lowered.Contains("timed out") || lowered.Contains("timeout"))
+        {
+            return "That provider took too long to answer. Try again.";
+        }
+
+        if (lowered.Contains("name or service not known")
+            || lowered.Contains("nodename nor servname")
+            || lowered.Contains("no such host"))
+        {
+            return "Could not reach that provider. Check the internet connection and the custom endpoint, then try again.";
+        }
+
+        if (raw.StartsWith("That provider", StringComparison.Ordinal)
+            || raw.StartsWith("The other AI", StringComparison.Ordinal)
+            || raw.StartsWith("Could not", StringComparison.Ordinal)
+            || raw.StartsWith("Connection worked", StringComparison.Ordinal))
+        {
+            return raw;
+        }
+
+        return "The other AI did not answer. Check the key and model in Settings, then try again.";
     }
 
     public static string Redact(string? text, string? secret)

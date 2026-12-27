@@ -175,7 +175,7 @@ async def classify_vendor_screen(
         return observe_result(
             current_step=current_step,
             scene="unknown",
-            hint="Screen watch needs a vision key. Use Continue, or pick Maximum so local llava can help later.",
+            hint="Screen watch uses local Ollama vision (qwen2.5vl) when it is installed. Use Continue, or pick Large so local vision can help later.",
             watching=False,
         )
     raw = strip_data_url(image_b64)

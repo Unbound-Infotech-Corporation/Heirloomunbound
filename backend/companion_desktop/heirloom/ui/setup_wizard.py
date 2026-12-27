@@ -156,8 +156,8 @@ class FirstRunWizard(QDialog):
         lay.addWidget(self._body("Choose an Heirloom Unbound install size. Downloads resume if they pause."))
         self._space_group = QButtonGroup(self)
         radios = {
-            "small": "Small · 5–12 GB · Whisper + Piper + lite vault. Twin/TTS/avatar stay cloud Auto. No GPU.",
-            "medium": "Medium · 40–70 GB · Small + Ollama llama3.1 + one voice-clone path (Qwen3-TTS 0.6B or Voicebox).",
+            "small": "Small · 5–12 GB · Whisper + Piper + lite vault. Hearing works here. Standard talking mind needs Medium. No GPU.",
+            "medium": "Medium · 40–70 GB · Small + Standard talking mind (qwen3.5:9b or qwen3:14b) + one voice-clone path (Qwen3-TTS 0.6B or Voicebox).",
             "large": "Large · 100–160 GB · Whisper large-v3, stronger twin + vision, Voicebox AND Qwen3-TTS 1.7B, LatentSync.",
             "dedicated": "Dedicated PC · 200 GB+ · Everything in Large, plus this machine exists for Heirloom Unbound.",
         }
@@ -559,7 +559,7 @@ class FirstRunWizard(QDialog):
                 self,
                 "Models",
                 f"A download failed:\n{err}\n\nThe vendor guide still opens. "
-                "Screen watch uses cloud vision when local llava is missing.",
+                "Share Screen uses local Ollama vision (qwen2.5vl) when it is installed.",
             )
             self._log_line(f"coach: {err}")
         else:

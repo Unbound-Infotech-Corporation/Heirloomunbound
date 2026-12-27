@@ -124,18 +124,29 @@ public static class ShareScreenCore
             + "Question: " + asked;
     }
 
+    public static bool IsVisionModel(string? model)
+    {
+        var name = (model ?? "").Trim();
+        return name.Contains("qwen2.5vl", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("qwen3-vl", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("llava", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("vision", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static string? PickVisionModel(IEnumerable<string>? models)
     {
-        foreach (var model in models ?? [])
+        var names = (models ?? []).Select(model => (model ?? "").Trim()).Where(name => name.Length > 0).ToList();
+        foreach (var preferred in new[] { "qwen2.5vl:7b", "qwen2.5vl:3b" })
         {
-            var name = (model ?? "").Trim();
-            if (name.Contains("vl", StringComparison.OrdinalIgnoreCase)
-                || name.Contains("vision", StringComparison.OrdinalIgnoreCase))
+            var hit = names.FirstOrDefault(name =>
+                name.Equals(preferred, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(preferred, StringComparison.OrdinalIgnoreCase));
+            if (hit is not null)
             {
-                return name;
+                return hit;
             }
         }
 
-        return "qwen2.5vl:7b";
+        return names.FirstOrDefault(IsVisionModel) ?? "qwen2.5vl:7b";
     }
 }

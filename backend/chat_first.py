@@ -77,7 +77,7 @@ GROUPS: tuple[dict[str, Any], ...] = (
                 "id": "grok-bot",
                 "label": "Connect Grok Bot",
                 "cue": "connect grok bot",
-                "twin_lead": "Grok Bot is optional. Nothing leaves this local Twin until you confirm.",
+                "twin_lead": "Grok Bot is optional, with a free tier first. Your local Twin stays private and in charge until you confirm.",
                 "document_id": None,
             },
             {
@@ -89,9 +89,9 @@ GROUPS: tuple[dict[str, Any], ...] = (
             },
             {
                 "id": "byo-ai",
-                "label": "Ask another AI (BYO)",
+                "label": "Ask another AI",
                 "cue": "ask another ai",
-                "twin_lead": "Bring Your Own AI is optional. Nothing leaves this local Twin until you confirm.",
+                "twin_lead": "Bring Your Own AI is optional. Your local Twin stays private and in charge until you confirm.",
                 "document_id": None,
             },
             {
@@ -239,20 +239,29 @@ def grok_bot_plan(opted_in: bool, confirmed: bool) -> dict[str, Any]:
             "opted_in": False,
             "confirmed": False,
             "may_leave_local_twin": False,
-            "twin_lead": "Grok Bot stays off until you opt in. Your Twin remains local.",
+            "twin_lead": "Grok Bot stays off until you opt in. Your local Twin stays private and in charge.",
+            "confirm_prompt": "Connect Grok Bot? Nothing leaves this Twin until you confirm.",
         }
     if not confirmed:
         return {
             "opted_in": True,
             "confirmed": False,
             "may_leave_local_twin": False,
-            "twin_lead": "Grok Bot is opted in, but I will not send any context until you confirm this turn.",
+            "twin_lead": "Grok Bot is opted in, but I will not prepare a note until you confirm this turn.",
+            "confirm_prompt": (
+                "Prepare a Grok Bot note for this sitting? Free tier first. Paid only if you choose to upgrade. "
+                "Your local Twin stays private and in charge."
+            ),
         }
     return {
         "opted_in": True,
         "confirmed": True,
         "may_leave_local_twin": True,
-        "twin_lead": "You confirmed. I can hand this one task to your Grok Bot account. The Twin stays the voice of Heirloom Unbound.",
+        "twin_lead": (
+            "You confirmed. I prepared a Grok Bot note on this computer. "
+            "Open Grok Bot when you are ready. The Twin stays the voice of Heirloom Unbound."
+        ),
+        "confirm_prompt": "Confirmed for this turn only.",
     }
 
 

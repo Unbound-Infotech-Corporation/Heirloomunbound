@@ -46,26 +46,42 @@ def detect_cursor(
     }
 
 
+GROK_BOT_HOME_URL = "https://grok.com"
+GROK_CONFIRM_PROMPT = (
+    "Prepare a Grok Bot note for this sitting? Free tier first. Paid only if you choose to upgrade. "
+    "Your local Twin stays private and in charge. Nothing is sent until you open Grok Bot and paste the note."
+)
+
+
 def grok_bot_plan(opted_in: bool, confirmed: bool) -> dict[str, Any]:
     if not opted_in:
         return {
             "opted_in": False,
             "confirmed": False,
             "may_leave_local_twin": False,
-            "twin_lead": "Grok Bot stays off until you opt in. Your Twin remains local.",
+            "twin_lead": "Grok Bot stays off until you opt in. Your local Twin stays private and in charge.",
+            "confirm_prompt": "Connect Grok Bot? Nothing leaves this Twin until you confirm.",
+            "home_url": GROK_BOT_HOME_URL,
         }
     if not confirmed:
         return {
             "opted_in": True,
             "confirmed": False,
             "may_leave_local_twin": False,
-            "twin_lead": "Grok Bot is opted in, but I will not send any context until you confirm this turn.",
+            "twin_lead": "Grok Bot is opted in, but I will not prepare a note until you confirm this turn.",
+            "confirm_prompt": GROK_CONFIRM_PROMPT,
+            "home_url": GROK_BOT_HOME_URL,
         }
     return {
         "opted_in": True,
         "confirmed": True,
         "may_leave_local_twin": True,
-        "twin_lead": "You confirmed. I can hand this one task to your Grok Bot account. The Twin stays the voice of Heirloom Unbound.",
+        "twin_lead": (
+            "You confirmed. I prepared a Grok Bot note on this computer. "
+            "Open Grok Bot when you are ready. The Twin stays the voice of Heirloom Unbound."
+        ),
+        "confirm_prompt": "Confirmed for this turn only.",
+        "home_url": GROK_BOT_HOME_URL,
     }
 
 
@@ -121,4 +137,40 @@ def write_cursor_handoff(
         "twin_lead": lead,
         "cursor_installed": bool(detect.get("installed")),
         "download_url": detect.get("download_url") or CURSOR_DOWNLOAD_URL,
+    }
+
+
+def build_grok_brief(goal: str, last_twin_reply: str | None) -> str:
+    reply = (last_twin_reply or "").strip() or "(none)"
+    return (
+        "# Heirloom Unbound · Grok Bot handoff\n\n"
+        "This note was prepared by the local Twin. Vault text stays on this computer unless the owner copied it here.\n\n"
+        "## Goal\n\n"
+        f"{(goal or 'Help with the sitting the owner described.').strip()}\n\n"
+        "## Last Twin note\n\n"
+        f"{reply}\n\n"
+        "## Rules\n\n"
+        "- Local models first.\n"
+        "- The Twin stays the voice of Heirloom Unbound.\n"
+        "- Free Grok Bot tier first. Paid only if the owner chooses to upgrade.\n"
+    )
+
+
+def write_grok_handoff(
+    project_root: str | Path,
+    goal: str,
+    last_twin_reply: str | None = None,
+) -> dict[str, Any]:
+    folder = Path(project_root) / "grok-handoff"
+    folder.mkdir(parents=True, exist_ok=True)
+    brief = build_grok_brief(goal, last_twin_reply)
+    brief_path = folder / "TASK_BRIEF.md"
+    brief_path.write_text(brief, encoding="utf-8")
+    return {
+        "ready": True,
+        "folder": str(folder),
+        "brief_path": str(brief_path),
+        "brief": brief,
+        "twin_lead": grok_bot_plan(True, True)["twin_lead"],
+        "home_url": GROK_BOT_HOME_URL,
     }

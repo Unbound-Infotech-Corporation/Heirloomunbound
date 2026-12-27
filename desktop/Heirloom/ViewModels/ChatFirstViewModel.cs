@@ -1,3 +1,4 @@
+using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Heirloom.Services;
@@ -29,6 +30,9 @@ public partial class ChatFirstViewModel : ObservableObject
         RecommendedTier = ModelTiers.Recommend(Hardware);
         ModelGuide = ModelTiers.TwinGuide(Hardware);
         CursorStatus = ExternalBridgeCore.DetectCursor().Detail;
+        GrokBotStatus = GrokBotOptIn
+            ? "Grok Bot is opted in. I still prepare a local note and wait for you to open Grok Bot. Free tier first."
+            : "Grok Bot stays off until you opt in. Free tier first. Paid only if you choose to upgrade.";
         RefreshChrome();
         HardwareReady = RefreshHardwareAsync();
     }
@@ -36,6 +40,7 @@ public partial class ChatFirstViewModel : ObservableObject
     public Task HardwareReady { get; }
 
     public IReadOnlyList<CapabilityGroup> Groups => ChatFirstCore.Groups;
+    public IReadOnlyList<ByoProviderChoice> ByoProviders => ByoAiCore.ProviderChoices;
     public HardwareEstimate Hardware { get; private set; }
     public ModelTier RecommendedTier { get; private set; }
     public string SittingGoal { get; set; } = "";
@@ -56,6 +61,9 @@ public partial class ChatFirstViewModel : ObservableObject
     [ObservableProperty] private string _byoAiBaseUrl = "";
     [ObservableProperty] private string _byoAiKeyDraft = "";
     [ObservableProperty] private string _byoAiHint = "No key stored.";
+    [ObservableProperty] private string _byoTestStatus = "";
+    [ObservableProperty] private bool _byoTestConfirmOpen;
+    [ObservableProperty] private string _grokBotStatus = "Grok Bot stays off until you opt in. Free tier first. Paid only if you choose to upgrade.";
     [ObservableProperty] private bool _shareScreenOptIn;
     [ObservableProperty] private bool _sharingScreen;
     [ObservableProperty] private bool _capabilitiesOpen;
@@ -76,6 +84,7 @@ public partial class ChatFirstViewModel : ObservableObject
     private bool _byoConfirmedThisTurn;
     private bool _shareConfirmed;
     private bool _hydratingByo;
+    private int _byoTestGeneration;
 
     public Visibility ChatFirstVis => WorkstationMode || !string.IsNullOrWhiteSpace(FocusedDocumentId)
         ? Visibility.Collapsed
@@ -90,6 +99,7 @@ public partial class ChatFirstViewModel : ObservableObject
     public Visibility ConfirmVis => ConfirmOpen ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CapabilitiesVis => CapabilitiesOpen ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SharingVis => SharingScreen ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ByoTestConfirmVis => ByoTestConfirmOpen ? Visibility.Visible : Visibility.Collapsed;
     public string SharingLabel => ShareScreenCore.Indicator(SharingScreen).Label;
     public bool CanUseWorkstation => _host.CanEdit;
     public bool MayLeaveLocalTwin => ExternalBridgeCore.MayLeaveLocalTwin(GrokBotOptIn, _grokConfirmedThisTurn);
@@ -127,6 +137,10 @@ public partial class ChatFirstViewModel : ObservableObject
         {
             _grokConfirmedThisTurn = false;
         }
+
+        GrokBotStatus = value
+            ? "Grok Bot is opted in. I still prepare a local note and wait for you to open Grok Bot. Free tier first."
+            : "Grok Bot stays off until you opt in. Free tier first. Paid only if you choose to upgrade.";
     }
 
     partial void OnCursorBridgeOptInChanged(bool value)
@@ -197,6 +211,8 @@ public partial class ChatFirstViewModel : ObservableObject
         OnPropertyChanged(nameof(SharingLabel));
         OnPropertyChanged(nameof(MayCaptureScreen));
     }
+
+    partial void OnByoTestConfirmOpenChanged(bool value) => OnPropertyChanged(nameof(ByoTestConfirmVis));
 
     public ChatFirstRoute? TryRoute(string text) => ChatFirstCore.TryRoute(text);
 
@@ -442,8 +458,16 @@ public partial class ChatFirstViewModel : ObservableObject
             }
 
             _grokConfirmedThisTurn = true;
-            var plan = ExternalBridgeCore.PlanGrokConnect(true, true);
-            CardLead = plan.TwinLead;
+            var root = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "HeirloomUnbound",
+                "workstation");
+            var goal = string.IsNullOrWhiteSpace(SittingGoal)
+                ? "Owner asked the Twin to prepare a Grok Bot note."
+                : SittingGoal;
+            var handoff = ExternalBridgeCore.WriteGrokHandoff(root, goal, LastTwinNote);
+            CardLead = handoff.TwinLead + " Folder: " + handoff.Folder;
+            GrokBotStatus = "A Grok Bot note is ready on this computer. Open Grok Bot when you want to paste it.";
             CardOpen = true;
             return;
         }
@@ -547,11 +571,13 @@ public partial class ChatFirstViewModel : ObservableObject
             _host.Credentials.SaveByoKey(name, ByoAiKeyDraft);
             ByoAiKeyDraft = "";
             RefreshByoHint();
-            CardLead = "Key stored in Credential Locker. The Twin still asks before anything leaves.";
+            _byoTestGeneration++;
+            ByoTestConfirmOpen = false;
+            ByoTestStatus = "Key stored in Credential Locker. The Twin still asks before anything leaves.";
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            CardLead = "Could not store that key (" + ex.GetType().Name + ").";
+            ByoTestStatus = "Could not store that key. Try again, or paste it once more.";
         }
     }
 
@@ -559,10 +585,92 @@ public partial class ChatFirstViewModel : ObservableObject
     public void TestByoKey()
     {
         RefreshByoHint();
-        CardLead = ByoConfigured
-            ? "A key is stored. I will still ask before anything leaves this local Twin."
-            : "No key stored for that provider.";
-        CardOpen = true;
+        _byoTestGeneration++;
+        ByoTestConfirmOpen = false;
+        if (!ByoAiOptIn)
+        {
+            ByoTestStatus = "Turn on Bring Your Own AI first. A test sends a tiny check to that provider.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ReadByoKey()))
+        {
+            ByoTestStatus = "No key stored for that provider.";
+            return;
+        }
+
+        ByoTestConfirmOpen = true;
+        ByoTestStatus = "Confirm this tiny connection check. A tiny check leaves this computer. Your local Twin stays private and in charge.";
+    }
+
+    [RelayCommand]
+    public async Task ConfirmByoTestAsync()
+    {
+        var generation = ++_byoTestGeneration;
+        ByoTestConfirmOpen = false;
+        var key = ReadByoKey();
+        if (!ByoAiOptIn || string.IsNullOrWhiteSpace(key))
+        {
+            ByoTestStatus = "Turn on Bring Your Own AI and save a key before testing.";
+            return;
+        }
+
+        ByoTestStatus = "Testing the connection…";
+        try
+        {
+            var provider = string.IsNullOrWhiteSpace(ByoAiProvider) ? "openai" : ByoAiProvider;
+            var request = ByoAiCore.FormatRequest(
+                provider,
+                ByoAiCore.TestPrompt,
+                key,
+                ByoAiCore.ResolveModel(provider, ByoAiModel),
+                ByoAiCore.ResolveBaseUrl(provider, ByoAiBaseUrl));
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            using var message = new HttpRequestMessage(HttpMethod.Post, request.Url)
+            {
+                Content = new StringContent(request.BodyJson, System.Text.Encoding.UTF8, "application/json"),
+            };
+            foreach (var header in request.Headers)
+            {
+                if (header.Key.Equals("content-type", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                message.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+
+            using var response = await http.SendAsync(message).ConfigureAwait(true);
+            if (generation != _byoTestGeneration)
+            {
+                return;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                ByoTestStatus = ByoAiCore.HumanHttpStatus((int)response.StatusCode);
+                return;
+            }
+
+            ByoTestStatus = ByoAiCore.TestOk;
+        }
+        catch (Exception ex)
+        {
+            if (generation != _byoTestGeneration)
+            {
+                return;
+            }
+
+            ByoTestStatus = ByoAiCore.HumanFault(ex.Message, key);
+        }
+    }
+
+    [RelayCommand]
+    public void DeclineByoTest()
+    {
+        _byoTestGeneration++;
+        ByoTestConfirmOpen = false;
+        ByoTestStatus = "Cancelled. Nothing left this local Twin.";
     }
 
     [RelayCommand]
@@ -573,6 +681,9 @@ public partial class ChatFirstViewModel : ObservableObject
         {
             _host.Credentials.SaveByoKey(ByoAiCore.NormalizeProvider(provider), null);
             RefreshByoHint();
+            _byoTestGeneration++;
+            ByoTestConfirmOpen = false;
+            ByoTestStatus = "Key removed. Nothing left this local Twin.";
         }
         catch
         {
@@ -611,6 +722,19 @@ public partial class ChatFirstViewModel : ObservableObject
     {
         ExternalBridgeCore.TryOpenDownloadPage(ExternalBridgeCore.CursorDownloadUrl);
         CursorStatus = "Opened the official Cursor download page.";
+    }
+
+    [RelayCommand]
+    public void CheckCursor()
+    {
+        CursorStatus = ExternalBridgeCore.DetectCursor().Detail;
+    }
+
+    [RelayCommand]
+    public void OpenGrokBot()
+    {
+        ExternalBridgeCore.TryOpenDownloadPage(ExternalBridgeCore.GrokBotHomeUrl);
+        GrokBotStatus = "Opened Grok Bot. Paste the local note only if you still want that help. Your Twin stays in charge.";
     }
 
     public void RefreshChrome()

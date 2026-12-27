@@ -455,7 +455,7 @@ async def desktop_brain_pack(body: BrainPackReq, ctx: dict = Depends(resolve_des
         "history": pack.history,
         "conversation_id": pack.conversation_id,
         "twin_backend": pack.twin_backend,
-        "ollama_model": os.environ.get("OLLAMA_TWIN_MODEL", "llama3.1"),
+        "ollama_model": os.environ.get("OLLAMA_TWIN_MODEL", "qwen3.5:9b"),
         "ollama_url": _brain_pack_ollama_url(user),
         "crisis": False,
         "reply": "",

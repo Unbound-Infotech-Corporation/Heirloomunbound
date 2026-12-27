@@ -84,7 +84,7 @@ public static class ExternalBridgeCore
                 false,
                 false,
                 false,
-                "Grok Bot stays off until you opt in. Your Twin remains local.",
+                "Grok Bot stays off until you opt in. Your local Twin stays private and in charge.",
                 "Connect Grok Bot? Nothing leaves this Twin until you confirm.");
         }
 
@@ -94,15 +94,15 @@ public static class ExternalBridgeCore
                 true,
                 false,
                 false,
-                "Grok Bot is opted in, but I will not send any context until you confirm this turn.",
-                "Send this request to your Grok Bot account? Free tier first. Paid only if you choose to upgrade.");
+                "Grok Bot is opted in, but I will not prepare a note until you confirm this turn.",
+                "Prepare a Grok Bot note for this sitting? Free tier first. Paid only if you choose to upgrade. Your local Twin stays private and in charge. Nothing is sent until you open Grok Bot and paste the note.");
         }
 
         return new GrokBotPlan(
             true,
             true,
             true,
-            "You confirmed. I can hand this one task to your Grok Bot account. The Twin stays the voice of Heirloom Unbound.",
+            "You confirmed. I prepared a Grok Bot note on this computer. Open Grok Bot when you are ready. The Twin stays the voice of Heirloom Unbound.",
             "Confirmed for this turn only.");
     }
 
@@ -152,6 +152,39 @@ public static class ExternalBridgeCore
             + "- Local models first.\n"
             + "- Do not publish or deploy unless the owner asks.\n"
             + "- Keep the product name Heirloom Unbound.\n";
+    }
+
+    public static string BuildGrokBrief(string goal, string? lastTwinReply)
+    {
+        var reply = string.IsNullOrWhiteSpace(lastTwinReply) ? "(none)" : lastTwinReply.Trim();
+        return
+            "# Heirloom Unbound · Grok Bot handoff\n\n"
+            + "This note was prepared by the local Twin. Vault text stays on this computer unless the owner copied it here.\n\n"
+            + "## Goal\n\n"
+            + (string.IsNullOrWhiteSpace(goal) ? "Help with the sitting the owner described." : goal.Trim())
+            + "\n\n## Last Twin note\n\n"
+            + reply
+            + "\n\n## Rules\n\n"
+            + "- Local models first.\n"
+            + "- The Twin stays the voice of Heirloom Unbound.\n"
+            + "- Free Grok Bot tier first. Paid only if the owner chooses to upgrade.\n";
+    }
+
+    public static CursorHandoff WriteGrokHandoff(string projectRoot, string goal, string? lastTwinReply = null)
+    {
+        var folder = Path.Combine(projectRoot, "grok-handoff");
+        Directory.CreateDirectory(folder);
+        var brief = BuildGrokBrief(goal, lastTwinReply);
+        var briefPath = Path.Combine(folder, "TASK_BRIEF.md");
+        File.WriteAllText(briefPath, brief);
+        return new CursorHandoff(
+            true,
+            folder,
+            briefPath,
+            brief,
+            PlanGrokConnect(true, true).TwinLead,
+            true,
+            GrokBotHomeUrl);
     }
 
     public static bool TryOpenDownloadPage(string url)

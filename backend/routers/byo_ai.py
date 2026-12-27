@@ -15,6 +15,7 @@ from byo_ai import (
     plan,
     public_settings,
     read_user_key,
+    probe_connection,
 )
 from byo_secrets import ByoKeyMissing, store_key
 from deps import db, get_current_user
@@ -36,6 +37,11 @@ class KeyBody(BaseModel):
 
 class AskBody(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=4000)
+    confirmed: bool = False
+    provider: Optional[str] = Field(None, max_length=32)
+
+
+class TestBody(BaseModel):
     confirmed: bool = False
     provider: Optional[str] = Field(None, max_length=32)
 
@@ -64,7 +70,7 @@ async def put_key(body: KeyBody, user: dict = Depends(get_current_user)):
     provider = normalize_provider(body.provider)
     secret = (body.api_key or "").strip()
     if not secret:
-        raise HTTPException(status_code=400, detail="Empty key")
+        raise HTTPException(status_code=400, detail="Paste a key before saving.")
     try:
         sealed = store_key(secret)
     except ByoKeyMissing as exc:
@@ -115,4 +121,50 @@ async def ask_byo(body: AskBody, user: dict = Depends(get_current_user)):
         "reply": result.get("reply") or "",
         "detail": result.get("detail") or "",
         "provider": chosen,
+    }
+
+
+@router.post("/test")
+async def test_byo(body: TestBody, user: dict = Depends(get_current_user)):
+    opted_in = bool(user.get("byo_ai_opt_in"))
+    provider = (body.provider or user.get("byo_ai_provider") or "").strip()
+    configured = False
+    api_key = ""
+    if provider:
+        try:
+            api_key = read_user_key(user, provider)
+            configured = bool(api_key)
+        except (ByoKeyMissing, ValueError):
+            configured = False
+    if not opted_in:
+        decision = plan(False, False, configured)
+        return {**decision, "ok": False, "sent": False, "detail": decision["twin_lead"]}
+    if not configured:
+        decision = plan(True, False, False)
+        return {**decision, "ok": False, "sent": False, "detail": decision["twin_lead"]}
+    if not body.confirmed:
+        decision = plan(True, False, True)
+        return {
+            **decision,
+            "ok": False,
+            "sent": False,
+            "detail": "Confirm this tiny connection check. Your local Twin stays private and in charge.",
+        }
+    try:
+        chosen = normalize_provider(provider)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result = await probe_connection(
+        chosen,
+        api_key=api_key,
+        model=str(user.get("byo_ai_model") or ""),
+        base_url=str(user.get("byo_ai_base_url") or "") if chosen == "custom" else "",
+    )
+    return {
+        **plan(True, True, True),
+        "sent": True,
+        "ok": result["ok"],
+        "detail": result.get("detail") or "",
+        "provider": chosen,
+        "model": result.get("model") or "",
     }

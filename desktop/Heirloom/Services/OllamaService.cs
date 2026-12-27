@@ -45,7 +45,7 @@ public sealed class OllamaService
             if (!response.IsSuccessStatusCode)
             {
                 IsReachable = false;
-                LastError = "Ollama HTTP " + (int)response.StatusCode;
+                LastError = "The talking mind helper did not answer. Start Ollama, then try again.";
                 Status = LastError;
                 return;
             }

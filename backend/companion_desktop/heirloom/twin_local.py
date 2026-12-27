@@ -10,7 +10,7 @@ from typing import Optional
 from .models import probe_ollama
 
 OLLAMA_URL = "http://127.0.0.1:11434"
-DEFAULT_MODEL = "llama3.1"
+DEFAULT_MODEL = "qwen3.5:9b"
 BRAIN_KEEP_ALIVE = "30m"
 
 

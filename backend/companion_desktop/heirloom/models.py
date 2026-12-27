@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from . import config
 from .engine_probes import (
@@ -29,6 +30,29 @@ from .studio_log import info as log_info
 from .studio_log import warn as log_warn
 
 ProgressFn = Callable[[str], None]
+
+_BELOW_FLOOR = re.compile(r"(^|[:\-_])([0-3](\.\d+)?)b\b", re.IGNORECASE)
+_SIZE = re.compile(r"(\d+(?:\.\d+)?)b\b", re.IGNORECASE)
+_STANDARD_FAMILIES = ("qwen3.5", "qwen3:14b", "qwen4", "qwen3.8", "deepseek-v4")
+
+
+def meets_standard_floor(tag: str | None) -> bool:
+    """True when an installed tag is at least the Standard talking-mind floor."""
+    name = str(tag or "").strip().lower()
+    if not name:
+        return False
+    if "tinyllama" in name or "phi3:mini" in name or "gemma:2b" in name:
+        return False
+    if _BELOW_FLOOR.search(name):
+        return False
+    sizes = [float(item) for item in _SIZE.findall(name)]
+    if sizes and max(sizes) < 9:
+        return False
+    return any(name.startswith(family) or family in name for family in _STANDARD_FAMILIES)
+
+
+def has_standard_mind(models: Iterable[object] | None) -> bool:
+    return any(meets_standard_floor(str(item)) for item in (models or []))
 
 _ENGINE_URL_KEYS = {
     "voicebox_url": VOICEBOX_DEFAULT,
@@ -278,18 +302,20 @@ def provision(
         ol = probe_ollama()
         if ol.get("ready"):
             models = ol.get("models") or []
-            if "twin" in wanted and not any(str(m).startswith("llama3") for m in models):
-                note("Pulling llama3.1 via Ollama (this is the local twin)…")
-                _run(["ollama", "pull", "llama3.1"], timeout=3600)
-            if "vision" in wanted and not any("llava" in str(m) for m in models):
-                note("Pulling llava via Ollama for screen vision…")
-                _run(["ollama", "pull", "llava"], timeout=3600)
+            if "twin" in wanted and not has_standard_mind(models):
+                note("Pulling the Standard talking mind via Ollama…")
+                _run(["ollama", "pull", "qwen3.5:9b"], timeout=3600)
+            if "vision" in wanted and not any(
+                "qwen2.5vl" in str(m) or "llava" in str(m) or "vision" in str(m) for m in models
+            ):
+                note("Pulling local Ollama vision (qwen2.5vl:7b) for Share Screen…")
+                _run(["ollama", "pull", "qwen2.5vl:7b"], timeout=3600)
             note("Ollama models checked.")
         else:
             if profile_id == "small":
-                note("Small install: Ollama is not required. Twin stays cloud Auto.")
+                note("Small install: hearing is ready. The Standard talking mind needs Medium or more disk.")
             else:
-                note("Ollama not running — cloud Claude stays in charge until you start it.")
+                note("Ollama is not running. Start it so the local Twin can answer. Hosted models stay optional.")
 
     wants_engines = bool(
         wanted & {"tts", "avatar", "voicebox", "qwen3_tts", "latentsync", "voice_clone"}

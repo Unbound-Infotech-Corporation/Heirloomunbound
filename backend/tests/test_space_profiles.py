@@ -18,6 +18,7 @@ from studio_setup import (
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "companion_desktop"))
 from heirloom.dedicated import apply_machine_role, write_install_profile  # noqa: E402
+from heirloom.models import has_standard_mind, meets_standard_floor  # noqa: E402
 from heirloom.space_profiles import (  # noqa: E402
     normalize_profile_id as companion_normalize,
     provision_features as companion_features,
@@ -143,7 +144,9 @@ def test_provision_manifest_small_has_no_gpu_and_large_documents_goods():
     assert large["approx_bytes"] >= 100 * 1024 ** 3
     assert large["whisper"] == "large-v3"
     art = {a["id"] for a in large["artifacts"]}
-    assert {"whisper-large-v3", "voicebox", "qwen3-tts-1-7b", "latentsync", "ollama-llava"} <= art
+    assert {"whisper-large-v3", "voicebox", "qwen3-tts-1-7b", "latentsync", "ollama-qwen25vl"} <= art
+    assert "ollama-llava" not in art
+    assert "llava" not in str(large)
     assert all(a.get("install") != "pinokio" for a in large["artifacts"])
 
     dedicated = provision_manifest("dedicated")
@@ -161,6 +164,10 @@ def test_catalog_exposes_aliases_and_unbound_branding():
     large = next(p for p in cat["space_profiles"] if p["id"] == "large")
     assert large["gb_min"] == 100
     assert "manifest" in large
+    blob = str(cat)
+    assert "llava" not in blob.lower()
+    assert "cloud Auto fallback" not in blob
+    assert "qwen2.5vl" in blob
 
 
 def test_provision_cli_recommends_without_downloading(capsys):
@@ -187,3 +194,15 @@ def test_installer_sources_name_heirloom_unbound_and_four_sizes():
     bat = (root / "desktop" / "installer" / "Build-HeirloomUnbound-Setup.bat").read_text(encoding="utf-8")
     assert "HeirloomUnboundSetup" in bat
     assert "ISCC" in bat
+
+
+def test_companion_standard_floor_rejects_tiny_qwen_tags():
+    assert meets_standard_floor("qwen3.5:9b")
+    assert meets_standard_floor("qwen3:14b")
+    assert meets_standard_floor("qwen4:35b-a3b")
+    assert not meets_standard_floor("qwen3.5:2b")
+    assert not meets_standard_floor("qwen3.5:0.8b")
+    assert not meets_standard_floor("qwen3.5:4b")
+    assert not meets_standard_floor("qwen2.5:3b")
+    assert not has_standard_mind(["qwen3.5:2b", "nomic-embed-text"])
+    assert has_standard_mind(["qwen3.5:2b", "qwen3.5:9b"])

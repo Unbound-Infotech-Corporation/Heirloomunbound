@@ -144,6 +144,9 @@ public static class SetupCopy
         line = line.Replace("qwen3.5:9b", "the talking mind", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("qwen3:14b", "the talking mind", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("llava", "picture understanding", StringComparison.OrdinalIgnoreCase);
+        line = line.Replace("qwen2.5vl:7b", "picture understanding", StringComparison.OrdinalIgnoreCase);
+        line = line.Replace("qwen2.5vl:3b", "picture understanding", StringComparison.OrdinalIgnoreCase);
+        line = line.Replace("qwen2.5vl", "picture understanding", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("Provision finished", "Finished", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("Installing ", "Preparing ", StringComparison.OrdinalIgnoreCase);
         line = line.Replace("Fetching ", "Downloading ", StringComparison.OrdinalIgnoreCase);

@@ -41,7 +41,12 @@ DEFAULT_BASES = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "custom": "",
 }
-CONFIRM_PROMPT = "Nothing leaves this local Twin until you confirm."
+CONFIRM_PROMPT = (
+    "Send this one question to your chosen AI? Your local Twin stays private and in charge. "
+    "Nothing leaves until you confirm."
+)
+TEST_PROMPT = "Reply with the single word OK."
+TEST_OK = "Connection worked. Your local Twin stays private and in charge."
 
 Poster = Callable[[str, Mapping[str, str], Mapping[str, Any], float], Awaitable[Mapping[str, Any]]]
 
@@ -117,7 +122,12 @@ def public_settings(user: Mapping[str, Any]) -> dict[str, Any]:
         "model": str(user.get("byo_ai_model") or (DEFAULT_MODELS.get(chosen) if chosen else "")),
         "base_url": str(user.get("byo_ai_base_url") or ""),
         "providers": providers,
+        "provider_choices": [
+            {"id": provider, "label": PROVIDER_LABELS[provider]}
+            for provider in PROVIDERS
+        ],
         "local_default": True,
+        "privacy": "Your local Twin stays private and in charge. Bring Your Own AI is optional.",
     }
 
 
@@ -137,7 +147,7 @@ def plan(opted_in: bool, confirmed: bool, configured: bool) -> dict[str, Any]:
             "confirmed": False,
             "configured": False,
             "may_leave_local_twin": False,
-            "twin_lead": "Add a provider key in Settings before I can ask another AI. Nothing left this local Twin.",
+            "twin_lead": "Add a provider key in File → Settings before I can ask another AI. Nothing left this local Twin.",
             "confirm_prompt": CONFIRM_PROMPT,
         }
     if not confirmed:
@@ -242,6 +252,35 @@ def redact_error(text: str, api_key: str) -> str:
     return scrub(text or "", api_key)
 
 
+def human_http_status(status_code: int) -> str:
+    code = int(status_code or 0)
+    if code in {401, 403}:
+        return "That provider did not accept the key. Check the key in Settings and try again."
+    if code == 404:
+        return "That provider could not find the model or endpoint. Check the model name and try again."
+    if code == 429:
+        return "That provider asked us to wait. Try the connection again in a moment."
+    if code >= 500:
+        return "That provider is having trouble right now. Try again shortly."
+    return "The other AI did not answer. Check the key and model in Settings, then try again."
+
+
+def human_fault(exc: BaseException, api_key: str = "") -> str:
+    text = redact_error(str(exc) or type(exc).__name__, api_key)
+    lowered = text.lower()
+    if "timed out" in lowered or "timeout" in lowered:
+        return "That provider took too long to answer. Try again."
+    if "name or service not known" in lowered or "nodename nor servname" in lowered or "getaddrinfo" in lowered:
+        return "Could not reach that provider. Check the internet connection and the custom endpoint, then try again."
+    if "provider http" in lowered:
+        digits = "".join(ch for ch in text if ch.isdigit())
+        if digits:
+            return human_http_status(int(digits[:3]))
+    if text.startswith("That provider") or text.startswith("The other AI") or text.startswith("Could not"):
+        return text
+    return "The other AI did not answer. Check the key and model in Settings, then try again."
+
+
 async def ask_provider(
     provider: str,
     prompt: str,
@@ -257,7 +296,7 @@ async def ask_provider(
     try:
         payload = await send(request["url"], request["headers"], request["body"], timeout)
     except Exception as exc:  # noqa: BLE001
-        detail = redact_error(str(exc) or type(exc).__name__, api_key)
+        detail = human_fault(exc, api_key)
         return {"ok": False, "reply": "", "detail": detail or "The other AI did not answer.", "provider": request["provider"]}
     reply = extract_reply(request["provider"], payload if isinstance(payload, Mapping) else {})
     if not reply:
@@ -279,11 +318,45 @@ async def _default_poster(
     async with httpx.AsyncClient(timeout=timeout) as client:
         response = await client.post(url, headers=dict(headers), json=dict(body))
     if response.status_code >= 400:
-        raise RuntimeError(f"Provider HTTP {response.status_code}")
+        raise RuntimeError(human_http_status(response.status_code))
     data = response.json()
     if not isinstance(data, dict):
         raise RuntimeError("Provider returned a non-object reply")
     return data
+
+
+async def probe_connection(
+    provider: str,
+    *,
+    api_key: str,
+    model: str = "",
+    base_url: str = "",
+    poster: Optional[Poster] = None,
+    timeout: float = 20.0,
+) -> dict[str, Any]:
+    """Send a tiny ping. The reply is discarded; only a human status is returned."""
+    result = await ask_provider(
+        provider,
+        TEST_PROMPT,
+        api_key=api_key,
+        model=model,
+        base_url=base_url,
+        poster=poster,
+        timeout=timeout,
+    )
+    if result.get("ok"):
+        return {
+            "ok": True,
+            "detail": TEST_OK,
+            "provider": result.get("provider") or normalize_provider(provider),
+            "model": result.get("model") or "",
+        }
+    return {
+        "ok": False,
+        "detail": result.get("detail") or "The other AI did not answer.",
+        "provider": result.get("provider") or "",
+        "model": "",
+    }
 
 
 def read_user_key(user: Mapping[str, Any], provider: str) -> str:

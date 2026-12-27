@@ -84,7 +84,8 @@ def test_file_store_public_copy_hides_the_key(tmp_path: Path, monkeypatch):
 def test_checklist_and_repair_stay_local():
     steps = {row["id"]: row for row in checklist({"free_bytes": 0, "ollama_ready": False})}
     assert steps["mind"]["status"] == "needs_you"
-    assert "hosted" in steps["mind"]["detail"]
+    assert "Standard" in steps["mind"]["detail"]
+    assert "optional" in steps["accounts"]["detail"].lower() or "Grok Bot" in steps["accounts"]["detail"]
     assert steps["accounts"]["status"] == "optional"
     assert steps["writing"]["status"] == "ready"
     titles = [row["title"] for row in repair_plan({"whisper_ready": False, "ollama_ready": True, "companion_paired": True, "voice_ready": True})]

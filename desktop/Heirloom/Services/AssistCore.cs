@@ -217,7 +217,10 @@ public static class ModelPicker
             || n.Contains("clip")
             || n.Contains("whisper")
             || n.Contains("rerank")
-            || n.Contains("llava");
+            || n.Contains("llava")
+            || n.Contains("qwen2.5vl")
+            || n.Contains("qwen3-vl")
+            || n.Contains("vision");
     }
 }
 

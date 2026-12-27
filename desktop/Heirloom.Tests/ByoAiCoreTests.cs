@@ -15,7 +15,12 @@ public class ByoAiCoreTests
         Assert.False(ByoAiCore.Plan(true, true, false).MayLeaveLocalTwin);
         Assert.True(ByoAiCore.Plan(true, true, true).MayLeaveLocalTwin);
         Assert.False(ByoAiCore.MayLeaveLocalTwin(true, false, true));
-        Assert.Contains("Nothing leaves this local Twin until you confirm.", ByoAiCore.ConfirmPrompt);
+        Assert.Contains("Nothing leaves until you confirm.", ByoAiCore.ConfirmPrompt);
+        Assert.Contains("local Twin stays private", ByoAiCore.ConfirmPrompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Claude (Anthropic)", ByoAiCore.ProviderLabel("claude"));
+        Assert.Equal("Grok (xAI)", ByoAiCore.ProviderLabel("grok"));
+        Assert.DoesNotContain("401", ByoAiCore.HumanHttpStatus(401));
+        Assert.Contains("key", ByoAiCore.HumanHttpStatus(401), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

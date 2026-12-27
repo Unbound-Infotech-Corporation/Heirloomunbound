@@ -14,6 +14,27 @@ public class ExternalBridgeCoreTests
         Assert.False(ExternalBridgeCore.MayLeaveLocalTwin(true, false));
         Assert.False(ExternalBridgeCore.MayLeaveLocalTwin(false, true));
         Assert.True(ExternalBridgeCore.MayLeaveLocalTwin(true, true));
+        Assert.Contains("free tier", ExternalBridgeCore.PlanGrokConnect(true, false).ConfirmPrompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Heirloom Unbound", ExternalBridgeCore.PlanGrokConnect(true, true).TwinLead);
+    }
+
+    [Fact]
+    public void Grok_handoff_stays_on_this_computer()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "heirloom-grok-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var handoff = ExternalBridgeCore.WriteGrokHandoff(root, "Plan Saturday", "I can help.");
+            var brief = File.ReadAllText(handoff.BriefPath);
+            Assert.Contains("Heirloom Unbound", brief);
+            Assert.Contains("Plan Saturday", brief);
+            Assert.Contains("grok.com", handoff.DownloadUrl);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

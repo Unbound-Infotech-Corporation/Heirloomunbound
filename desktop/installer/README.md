@@ -10,9 +10,9 @@ Output: `desktop/dist/HeirloomUnboundSetup.exe`
 1. Welcome
 2. License + privacy (local models stay on this PC)
 3. **Choose install size** — four cards
-   - **Small** · 5–12 GB · Whisper + Piper + lite vault. Twin/TTS/avatar cloud Auto. No GPU.
-   - **Medium** · 40–70 GB · Small + Ollama llama3.1 + one voice-clone path.
-   - **Large** · 100–160 GB · Whisper large-v3, stronger twin + vision, Voicebox **and** Qwen3-TTS 1.7B, LatentSync.
+   - **Small** · 5–12 GB · Whisper + Piper + lite vault. Hearing works here. Standard talking mind needs Medium. No GPU.
+   - **Medium** · 40–70 GB · Small + Standard talking mind (`qwen3.5:9b` or `qwen3:14b`) + one voice-clone path.
+   - **Large** · 100–160 GB · Whisper large-v3, stronger twin + local Ollama vision (`qwen2.5vl`), Voicebox **and** Qwen3-TTS 1.7B, LatentSync.
    - **Dedicated PC** · 200 GB+ · Large plus machine role (consent, vault drive, start with Windows, optional power plan, warm engines).
 4. Install directory (+ vault drive when Dedicated)
 5. Ready

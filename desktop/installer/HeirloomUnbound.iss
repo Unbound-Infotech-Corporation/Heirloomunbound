@@ -83,9 +83,9 @@ begin
     'How much of this PC should Heirloom Unbound use?',
     'Four sizes. Downloads resume if they pause. Engine failure coaches and continues — it does not abort Setup unless the app itself cannot be written. Never Pinokio.',
     True, False);
-  SizePage.Add('Small · 5–12 GB · Whisper + Piper + lite vault. Twin/TTS/avatar stay cloud Auto. No GPU required.');
-  SizePage.Add('Medium · 40–70 GB · Small + Ollama llama3.1 + one voice-clone path (Qwen3-TTS 0.6B or Voicebox).');
-  SizePage.Add('Large · 100–160 GB · Whisper large-v3, stronger twin + vision, Voicebox AND Qwen3-TTS 1.7B, LatentSync.');
+  SizePage.Add('Small · 5–12 GB · Whisper + Piper + lite vault. Hearing works here. Standard talking mind needs Medium. No GPU required.');
+  SizePage.Add('Medium · 40–70 GB · Small + Standard talking mind (qwen3.5:9b or qwen3:14b) + one voice-clone path (Qwen3-TTS 0.6B or Voicebox).');
+  SizePage.Add('Large · 100–160 GB · Whisper large-v3, stronger twin + local Ollama vision (qwen2.5vl), Voicebox AND Qwen3-TTS 1.7B, LatentSync.');
   SizePage.Add('Dedicated PC · 200 GB+ · Everything in Large. This PC exists for Heirloom Unbound.');
   SizePage.Values[1] := True;
 
@@ -189,7 +189,7 @@ var
   SizeNote: String;
 begin
   case SelectedProfile() of
-    'small': SizeNote := 'Small · 5–12 GB · CPU Whisper, cloud Auto twin';
+    'small': SizeNote := 'Small · 5–12 GB · CPU Whisper, hearing and lite vault';
     'medium': SizeNote := 'Medium · 40–70 GB · local twin + one clone path';
     'large': SizeNote := 'Large · 100–160 GB · full local stack';
     'dedicated': SizeNote := 'Dedicated PC · 200 GB+ · this machine exists for Heirloom Unbound';
