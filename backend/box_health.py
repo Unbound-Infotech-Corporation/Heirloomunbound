@@ -203,4 +203,10 @@ def health_payload(
         payload["brain"] = brain_status()
     except Exception:
         payload["brain"] = {"answered": "local", "remote_configured": False}
+    try:
+        from brain_council import warmup_status
+
+        payload["warmup"] = warmup_status()
+    except Exception:
+        payload["warmup"] = {"state": "idle", "model": "", "detail": ""}
     return payload

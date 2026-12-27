@@ -91,8 +91,12 @@ _ORDER = ("bigdeal", "odysseus", "box")
 # 35s turned that cold load into an empty timeout and a fake twin reply.
 # Warm chats still return as soon as the model answers (about a second).
 # This cap is the whole non-streaming call (weight load plus the reply).
+# BIGDEAL cold-loaded qwen4:35b-a3b from a spinning HDD in about 147s.
 COLD_LOAD_SECONDS = 56.31
-DRAFT_TIMEOUT = 120.0
+HDD_COLD_LOAD_SECONDS = 147.0
+DRAFT_TIMEOUT = 180.0
+PRELOAD_TIMEOUT = 240.0
+WARMING_DETAIL = "the local model is still warming up"
 SEARCH_QUERY_TIMEOUT = 12.0
 SEARCH_QUERY_PREDICT = 256
 SEARCH_RETRY_PREDICT = 128
@@ -107,6 +111,7 @@ _QUERY_PROSE = re.compile(
 AskFn = Callable[[str, str, float], Awaitable[Any]]
 
 _snapshot: dict[str, Any] = {}
+_warmup: dict[str, Any] = {"state": "idle", "model": "", "detail": ""}
 
 
 @dataclass
@@ -297,9 +302,70 @@ def is_load_timeout(exc: BaseException) -> bool:
 def describe_draft_error(exc: BaseException) -> str:
     """Honest text for a cold local load. TimeoutError stringifies to empty."""
     if is_load_timeout(exc):
+        if warmup_status().get("state") == "warming":
+            return WARMING_DETAIL
         return "the local model is still loading"
     text = str(exc).strip()
     return text or type(exc).__name__
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    raw = (os.environ.get(name) or "").strip().lower()
+    if not raw:
+        return default
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    return default
+
+
+def preload_enabled() -> bool:
+    """Background warmup. Tests set HEIRLOOM_PRELOAD_LOCAL_MODEL=0."""
+    return _env_flag("HEIRLOOM_PRELOAD_LOCAL_MODEL", True)
+
+
+def draft_timeout() -> float:
+    raw = (os.environ.get("HEIRLOOM_DRAFT_TIMEOUT") or "").strip()
+    if raw:
+        try:
+            value = float(raw)
+        except ValueError:
+            value = DRAFT_TIMEOUT
+        return max(30.0, value)
+    return DRAFT_TIMEOUT
+
+
+def preload_timeout() -> float:
+    raw = (os.environ.get("HEIRLOOM_PRELOAD_TIMEOUT") or "").strip()
+    if raw:
+        try:
+            value = float(raw)
+        except ValueError:
+            value = PRELOAD_TIMEOUT
+        return max(draft_timeout(), value)
+    return PRELOAD_TIMEOUT
+
+
+def warmup_status() -> dict[str, Any]:
+    return {
+        "state": str(_warmup.get("state") or "idle"),
+        "model": str(_warmup.get("model") or ""),
+        "detail": str(_warmup.get("detail") or ""),
+    }
+
+
+def note_warmup(state: str, *, model: str = "", detail: str = "") -> None:
+    _warmup["state"] = state
+    if model:
+        _warmup["model"] = model
+    _warmup["detail"] = detail
+
+
+def reset_warmup() -> None:
+    _warmup["state"] = "idle"
+    _warmup["model"] = ""
+    _warmup["detail"] = ""
 
 
 def local_preload_target(
@@ -320,15 +386,21 @@ def local_preload_target(
     return url, model
 
 
-async def preload_configured_local_model() -> str:
+async def preload_configured_local_model(
+    complete: Optional[Callable[..., Awaitable[Any]]] = None,
+) -> str:
     """Load the box model into VRAM at process start. Failures do not block startup.
 
     Never calls a remote brain. The public web (not a Twin Box) skips this.
+    ``HEIRLOOM_PRELOAD_LOCAL_MODEL=0`` skips the network call for tests.
     """
     from box_owner import box_mode
     from brain_route import current_settings
     from llm_provider import complete_openai_chat
 
+    if not preload_enabled():
+        note_warmup("skipped", detail="preload disabled")
+        return "skipped"
     settings = await current_settings()
     target = local_preload_target(
         box=box_mode(),
@@ -337,20 +409,26 @@ async def preload_configured_local_model() -> str:
         local_model=settings.local_model,
     )
     if target is None:
+        note_warmup("skipped", detail="not a local Twin Box")
         return "skipped"
     url, model = target
+    note_warmup("warming", model=model, detail=WARMING_DETAIL)
+    send = complete or complete_openai_chat
     try:
-        await complete_openai_chat(
+        await send(
             [{"role": "user", "content": "Reply with one word: ready"}],
             model=model,
             base_url=url,
             pin_host=True,
-            timeout=DRAFT_TIMEOUT,
+            timeout=preload_timeout(),
             num_predict=8,
         )
     except Exception as exc:  # noqa: BLE001
-        logger.info("local model preload did not finish: %s", describe_draft_error(exc))
+        detail = describe_draft_error(exc)
+        logger.info("local model preload did not finish: %s", detail)
+        note_warmup("failed", model=model, detail=detail)
         return "failed"
+    note_warmup("ready", model=model, detail="ready")
     return "loaded"
 
 
@@ -455,16 +533,34 @@ async def _single(
             keep_alive=BRAIN_KEEP_ALIVE,
         )
     except Exception as exc:
-        try:
-            completed = await _box_after_remote(messages, poster=poster, timeout=timeout, exc=exc)
-        except Exception as second:  # noqa: BLE001
+        if is_load_timeout(exc) and warmup_status().get("state") == "warming":
+            try:
+                completed = await complete_openai_chat(
+                    messages,
+                    base_url=base_url,
+                    poster=poster,
+                    timeout=max(timeout, preload_timeout()),
+                    think=think,
+                    num_predict=num_predict,
+                    keep_alive=BRAIN_KEEP_ALIVE,
+                )
+                exc = None  # type: ignore[assignment]
+            except Exception as retry_exc:  # noqa: BLE001
+                completed = None
+                exc = retry_exc
+        else:
             completed = None
-            if is_load_timeout(second):
-                exc = second
         if completed is None:
-            if is_load_timeout(exc):
-                raise RuntimeError(describe_draft_error(exc)) from exc
-            raise
+            try:
+                completed = await _box_after_remote(messages, poster=poster, timeout=timeout, exc=exc)
+            except Exception as second:  # noqa: BLE001
+                completed = None
+                if is_load_timeout(second):
+                    exc = second
+            if completed is None:
+                if is_load_timeout(exc):
+                    raise RuntimeError(describe_draft_error(exc)) from exc
+                raise
     from brain_route import last_answer
 
     row = last_answer()
@@ -788,7 +884,7 @@ async def complete_turn(
         extra = {}
         if strategy == "ensemble_synthesis" and not ensemble_enabled():
             extra["experimental"] = "off"
-        draft = await _single(messages, base_url=base_url, poster=poster, timeout=DRAFT_TIMEOUT)
+        draft = await _single(messages, base_url=base_url, poster=poster, timeout=draft_timeout())
         if not draft.text:
             raise RuntimeError("Local twin (Ollama) returned empty content")
         return await finish(draft.text, [draft], "fast", primary=draft, extra=extra or None)
@@ -820,7 +916,7 @@ async def complete_turn(
             else:
                 asyncio.create_task(background)
             extra["deep_research"] = "background"
-        draft = await _single(prompt, base_url=base_url, poster=poster, timeout=DRAFT_TIMEOUT)
+        draft = await _single(prompt, base_url=base_url, poster=poster, timeout=draft_timeout())
         if not draft.text:
             if found.ok:
                 return await finish(found.text, [found], "search", skipped=skipped, primary=found, extra=extra)
@@ -842,7 +938,7 @@ async def complete_turn(
                 auth_headers(brain.token),
                 messages,
                 poster=poster,
-                timeout=DRAFT_TIMEOUT,
+                timeout=draft_timeout(),
             ))
     tasks.append(_pinned(
         "box",
@@ -851,7 +947,7 @@ async def complete_turn(
         {},
         messages,
         poster=poster,
-        timeout=DRAFT_TIMEOUT,
+        timeout=draft_timeout(),
     ))
     odysseus_task = None
     if odysseus.ready and asked:
@@ -870,7 +966,7 @@ async def complete_turn(
 
     usable = drafts_for_audience(gathered, audience)
     if not usable:
-        draft = await _single(messages, base_url=base_url, poster=poster, timeout=DRAFT_TIMEOUT)
+        draft = await _single(messages, base_url=base_url, poster=poster, timeout=draft_timeout())
         if not draft.text:
             raise RuntimeError("Local twin (Ollama) returned empty content")
         return await finish(draft.text, [draft], "fast", skipped=skipped, primary=draft)
@@ -907,7 +1003,7 @@ async def complete_turn(
             primary.headers,
             judge_messages,
             poster=poster,
-            timeout=DRAFT_TIMEOUT,
+            timeout=draft_timeout(),
         )
         picked = _parse_pick(judged.text, names)
         chosen = next((draft for draft in usable if draft.name == picked), None) if picked else None
@@ -924,7 +1020,7 @@ async def complete_turn(
         primary.headers,
         synth_messages,
         poster=poster,
-        timeout=DRAFT_TIMEOUT,
+        timeout=draft_timeout(),
     )
     if not synthesized.text:
         fallback = _prefer(usable) or primary
