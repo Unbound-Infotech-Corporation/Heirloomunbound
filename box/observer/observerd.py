@@ -70,6 +70,7 @@ from observer_models import (  # noqa: E402
     residency_for,
     same_model,
 )
+from llm_provider import ollama_num_ctx  # noqa: E402
 from observer_learn import is_capture_device_label  # noqa: E402
 from observer_privacy import pause_decision  # noqa: E402
 from box_pause import merged_state  # noqa: E402
@@ -243,6 +244,7 @@ def ollama_see(image: Path, model: str) -> dict | None:
         "model": model,
         "stream": False,
         "keep_alive": keep_alive_payload(keep),
+        "options": {"num_ctx": ollama_num_ctx()},
         "messages": [
             {
                 "role": "user",

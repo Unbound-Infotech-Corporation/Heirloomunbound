@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 import httpx
 
-from llm_provider import ollama_num_ctx, thinking_qwen
+from llm_provider import BRAIN_KEEP_ALIVE, ollama_num_ctx, thinking_qwen
 
 OLLAMA_DEFAULT = "http://127.0.0.1:11434"
 OLLAMA_MODEL = os.environ.get("OLLAMA_TWIN_MODEL", "llama3.1")
@@ -70,6 +70,7 @@ async def ollama_chat(
         "model": chosen,
         "messages": payload_messages,
         "stream": False,
+        "keep_alive": BRAIN_KEEP_ALIVE,
         "options": {"temperature": 0.65, "num_predict": 512, "num_ctx": ollama_num_ctx()},
     }
     if thinking_qwen(str(chosen)) or str(chosen).lower().startswith("gpt-oss"):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.request
 from typing import Optional
@@ -10,6 +11,17 @@ from .models import probe_ollama
 
 OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_MODEL = "llama3.1"
+BRAIN_KEEP_ALIVE = "30m"
+
+
+def ollama_num_ctx(raw: Optional[str] = None) -> int:
+    """Same context window as the Twin Box chat path. Override with ``OLLAMA_NUM_CTX``."""
+    text = raw if raw is not None else (os.environ.get("OLLAMA_NUM_CTX") or "8192")
+    try:
+        value = int(str(text).strip())
+    except (TypeError, ValueError):
+        value = 8192
+    return max(2048, min(value, 32768))
 
 
 def ollama_ready() -> bool:
@@ -46,7 +58,8 @@ def generate_reply(
             "model": model or DEFAULT_MODEL,
             "messages": messages,
             "stream": False,
-            "options": {"temperature": 0.65, "num_predict": 512},
+            "keep_alive": BRAIN_KEEP_ALIVE,
+            "options": {"temperature": 0.65, "num_predict": 512, "num_ctx": ollama_num_ctx()},
         }
     ).encode("utf-8")
     req = urllib.request.Request(

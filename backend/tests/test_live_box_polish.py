@@ -1,6 +1,7 @@
 """Live Twin Box polish: warmup health, local vision, quiet box speech, first turn."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 from datetime import datetime, timezone
@@ -90,7 +91,7 @@ def test_overall_status_does_not_degrade_a_warming_box():
     assert dead == "degraded"
 
 
-def test_health_probe_keeps_the_warm_model_loaded(monkeypatch):
+def _probe_body(monkeypatch, *, model="qwen4:35b-a3b"):
     seen = {}
 
     class FakeResponse:
@@ -109,10 +110,25 @@ def test_health_probe_keeps_the_warm_model_loaded(monkeypatch):
         return FakeResponse()
 
     monkeypatch.setattr("box_health.urllib.request.urlopen", fake_open)
-    result = probe_local_chat(base_url="http://127.0.0.1:11434", model="qwen4:35b-a3b", now=NOW)
+    result = probe_local_chat(base_url="http://127.0.0.1:11434", model=model, now=NOW)
     assert result["ok"] is True
     assert seen["timeout"] == 12
-    assert b'"keep_alive": "30m"' in seen["body"]
+    return json.loads(seen["body"].decode("utf-8"))
+
+
+def test_health_probe_keeps_the_warm_model_loaded(monkeypatch):
+    monkeypatch.delenv("OLLAMA_NUM_CTX", raising=False)
+    body = _probe_body(monkeypatch)
+    assert body["keep_alive"] == "30m"
+    assert body["options"]["num_ctx"] == 8192
+    assert body["options"]["num_predict"] == 8
+
+
+def test_health_probe_honors_ollama_num_ctx_override(monkeypatch):
+    monkeypatch.setenv("OLLAMA_NUM_CTX", "4096")
+    body = _probe_body(monkeypatch)
+    assert body["keep_alive"] == "30m"
+    assert body["options"]["num_ctx"] == 4096
 
 
 def test_local_ollama_vision_models_are_detected():

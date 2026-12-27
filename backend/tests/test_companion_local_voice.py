@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "companion_desktop"
 from heirloom.engine_probes import probe_latentsync, probe_qwen3_tts, probe_voicebox  # noqa: E402
 from heirloom.models import coach_install_lines, full_probe, resolve_tts_backend_local  # noqa: E402
 from heirloom.ticket_redact import build_snapshot, redact_text  # noqa: E402
+from heirloom.twin_local import ollama_num_ctx  # noqa: E402
 
 
 def test_companion_probes_refused_without_crash():
@@ -56,3 +57,13 @@ def test_companion_ticket_redact():
     blob = str(snap)
     assert "secret story" not in blob
     assert "abcdefghijklmnop" not in blob
+
+
+def test_companion_twin_chat_uses_the_same_num_ctx(monkeypatch):
+    monkeypatch.delenv("OLLAMA_NUM_CTX", raising=False)
+    assert ollama_num_ctx() == 8192
+    monkeypatch.setenv("OLLAMA_NUM_CTX", "4096")
+    assert ollama_num_ctx() == 4096
+    source = (Path(__file__).resolve().parents[1] / "companion_desktop" / "heirloom" / "twin_local.py").read_text(encoding="utf-8")
+    assert '"num_ctx": ollama_num_ctx()' in source
+    assert '"keep_alive": BRAIN_KEEP_ALIVE' in source

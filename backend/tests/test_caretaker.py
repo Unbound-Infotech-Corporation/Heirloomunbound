@@ -1,6 +1,7 @@
 """Caretaker clone: allowlist, hard rules, GPU loss, and the host watchdog."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from assistants import missing_backfill
@@ -332,3 +333,26 @@ def test_a_repaired_mount_does_not_restart_ollama(monkeypatch):
     monkeypatch.setattr(caretaker_watch, "_apply_observer_wish", lambda: None)
     assert caretaker_watch.main([]) == 0
     assert restarted == []
+
+
+def test_short_generation_sends_chat_num_ctx_and_keep_alive(monkeypatch):
+    seen = {}
+
+    def runner(command):
+        seen["argv"] = command
+        return '{"response":"ok"}'
+
+    monkeypatch.delenv("OLLAMA_NUM_CTX", raising=False)
+    monkeypatch.setenv("OLLAMA_TWIN_MODEL", "qwen4:35b-a3b")
+    HostOps(runner=runner).short_generation()
+    body = json.loads(seen["argv"][-1])
+    assert seen["argv"][-2] == "-d"
+    assert body["keep_alive"] == "30m"
+    assert body["options"]["num_ctx"] == 8192
+    assert body["options"]["num_predict"] == 8
+
+    monkeypatch.setenv("OLLAMA_NUM_CTX", "4096")
+    HostOps(runner=runner).short_generation()
+    override = json.loads(seen["argv"][-1])
+    assert override["options"]["num_ctx"] == 4096
+    assert override["keep_alive"] == "30m"

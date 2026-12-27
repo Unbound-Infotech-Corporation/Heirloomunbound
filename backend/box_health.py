@@ -16,7 +16,7 @@ from typing import Any, Callable, Optional
 
 from ai_disclosure import disclosure_enabled
 from lab_mode import box_mode_enabled, lab_mode_enabled
-from llm_provider import BRAIN_KEEP_ALIVE, resolve_llm_provider
+from llm_provider import BRAIN_KEEP_ALIVE, ollama_num_ctx, resolve_llm_provider
 from product_info import PRODUCT_VERSION
 from hardware_detect import detect_hardware
 from observer_store import status_public
@@ -144,7 +144,7 @@ def probe_local_chat(
         "messages": [{"role": "user", "content": "Reply with the single word pong."}],
         "stream": False,
         "keep_alive": BRAIN_KEEP_ALIVE,
-        "options": {"temperature": 0, "num_predict": 8},
+        "options": {"temperature": 0, "num_predict": 8, "num_ctx": ollama_num_ctx()},
     }
     lowered_model = name.lower()
     if lowered_model.startswith("qwen3") or lowered_model.startswith("qwen4") or lowered_model.startswith("gpt-oss"):
