@@ -55,6 +55,11 @@ def test_language_routes_share_screen():
     assert is_stop_request("can you see if we should stop sharing") is False
     assert is_negated_stop("dont stop sharing") is True
     assert is_negated_stop("please don’t stop sharing") is True
+    assert is_negated_stop("whenever I stop sharing") is False
+    look = try_route("dont stop sharing and look at my screen")
+    assert look is not None and look["capability_id"] == "share-screen" and look["needs_confirm"] is True
+    whenever = try_route("whenever I stop sharing, look at my screen")
+    assert whenever is not None and whenever["capability_id"] == "share-screen"
     assert is_stop_request("I had to stop sharing the farm please") is False
     assert try_route("dont stop sharing") is None
     assert try_route("hey, why did you stop sharing") is None

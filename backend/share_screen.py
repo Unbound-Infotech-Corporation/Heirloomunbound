@@ -66,8 +66,8 @@ def is_negated_stop(text: str | None) -> bool:
         stop_at = raw.find("stop share screen")
     if stop_at < 0:
         return False
-    before = raw[:stop_at]
-    return any(token in before for token in (" not ", "dont", "don t", "do not", "never")) or before.startswith("not ")
+    before = f" {raw[:stop_at]}"
+    return any(token in before for token in (" not ", " dont ", " don t ", " do not ", " never "))
 
 
 def is_stop_request(text: str | None) -> bool:

@@ -47,7 +47,10 @@ public class ShareScreenCoreTests
         Assert.False(ShareScreenCore.IsStopRequest("hey, why did you stop sharing"));
         Assert.False(ShareScreenCore.IsStopRequest("can you see if we should stop sharing"));
         Assert.False(ShareScreenCore.IsStopRequest("I had to stop sharing the farm please"));
+        Assert.False(ShareScreenCore.IsNegatedStop("whenever I stop sharing"));
         Assert.Null(ChatFirstCore.TryRoute("dont stop sharing"));
+        Assert.Equal("share-screen", ChatFirstCore.TryRoute("dont stop sharing and look at my screen")!.CapabilityId);
+        Assert.Equal("share-screen", ChatFirstCore.TryRoute("whenever I stop sharing, look at my screen")!.CapabilityId);
         Assert.Null(ChatFirstCore.TryRoute("hey, why did you stop sharing"));
         Assert.Null(ChatFirstCore.TryRoute("can you see if we should stop sharing"));
         Assert.Equal("settings", ChatFirstCore.TryRoute("dont stop sharing and open settings")!.DocumentId);

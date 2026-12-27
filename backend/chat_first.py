@@ -199,10 +199,8 @@ def try_route(text: str | None) -> dict[str, Any] | None:
         for phrase in phrases:
             needle = normalize(phrase)
             if _phrase_matches(normalized, needle):
-                if capability_id == "share-screen":
-                    if is_negated_stop(text):
-                        continue
-                    if needle in _STOP_SHARE_PHRASES and not is_stop_request(text):
+                if capability_id == "share-screen" and needle in _STOP_SHARE_PHRASES:
+                    if is_negated_stop(text) or not is_stop_request(text):
                         continue
                 item = item_by_id(capability_id)
                 if item is None:

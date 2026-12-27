@@ -177,8 +177,7 @@ public static class ChatFirstCore
             };
         }
 
-        if (!ShareScreenCore.IsNegatedStop(raw)
-            && IsMatch(n, "share my screen", "can you see my screen", "share screen", "look at my screen"))
+        if (IsMatch(n, "share my screen", "can you see my screen", "share screen", "look at my screen"))
         {
             return RouteFor(ById("share-screen")!, "language") with { NeedsConfirm = true };
         }

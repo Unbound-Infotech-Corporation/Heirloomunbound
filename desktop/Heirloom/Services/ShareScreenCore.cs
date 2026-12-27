@@ -69,13 +69,12 @@ public static class ShareScreenCore
             return false;
         }
 
-        var before = normalized[..stopAt];
+        var before = " " + normalized[..stopAt];
         return before.Contains(" not ", StringComparison.Ordinal)
-            || before.StartsWith("not ", StringComparison.Ordinal)
-            || before.Contains("dont", StringComparison.Ordinal)
-            || before.Contains("don t", StringComparison.Ordinal)
-            || before.Contains("do not", StringComparison.Ordinal)
-            || before.Contains("never", StringComparison.Ordinal);
+            || before.Contains(" dont ", StringComparison.Ordinal)
+            || before.Contains(" don t ", StringComparison.Ordinal)
+            || before.Contains(" do not ", StringComparison.Ordinal)
+            || before.Contains(" never ", StringComparison.Ordinal);
     }
 
     public static bool IsStopRequest(string? text)
