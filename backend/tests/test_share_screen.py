@@ -48,9 +48,25 @@ def test_language_routes_share_screen():
     assert is_stop_request("can you stop sharing") is True
     assert is_stop_request("don't stop sharing") is False
     assert is_stop_request("dont stop sharing") is False
+    assert is_stop_request("please don’t stop sharing") is False
+    assert is_stop_request("please don't you stop sharing") is False
+    assert is_stop_request("can you not stop sharing") is False
+    assert is_stop_request("hey, why did you stop sharing") is False
+    assert is_stop_request("can you see if we should stop sharing") is False
     assert is_negated_stop("dont stop sharing") is True
-    assert is_stop_request("I had to stop sharing the farm") is False
+    assert is_negated_stop("please don’t stop sharing") is True
+    assert is_stop_request("I had to stop sharing the farm please") is False
     assert try_route("dont stop sharing") is None
+    assert try_route("hey, why did you stop sharing") is None
+    assert try_route("can you see if we should stop sharing") is None
+    settings = try_route("dont stop sharing and open settings")
+    assert settings is not None and settings["document_id"] == "settings"
+    voice = try_route("dont stop sharing and clone my voice")
+    assert voice is not None and voice["document_id"] == "avatar"
+    vault = try_route("dont stop sharing and record a memory")
+    assert vault is not None and vault["document_id"] == "archive"
+    letter = try_route("dont stop sharing and write a letter")
+    assert letter is not None and letter["document_id"] == "letters"
 
 
 def test_captures_never_leave_without_external_confirm():

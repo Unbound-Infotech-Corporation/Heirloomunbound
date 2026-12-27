@@ -105,6 +105,8 @@ GROUPS: tuple[dict[str, Any], ...] = (
     },
 )
 
+_STOP_SHARE_PHRASES = frozenset({"stop sharing", "please stop sharing", "stop share screen"})
+
 _PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("settings", ("open settings", "open setting", "go to settings", "show settings")),
     ("models", ("models and storage", "models storage", "open models", "choose a model tier")),
@@ -193,19 +195,22 @@ def try_route(text: str | None) -> dict[str, Any] | None:
     normalized = normalize(text)
     if not normalized:
         return None
-    if is_negated_stop(text):
-        return None
     for capability_id, phrases in _PHRASES:
         for phrase in phrases:
             needle = normalize(phrase)
             if _phrase_matches(normalized, needle):
+                if capability_id == "share-screen":
+                    if is_negated_stop(text):
+                        continue
+                    if needle in _STOP_SHARE_PHRASES and not is_stop_request(text):
+                        continue
                 item = item_by_id(capability_id)
                 if item is None:
                     return None
                 routed = _route(item, "language")
                 if capability_id == "share-screen" and is_stop_request(text):
-                        routed["needs_confirm"] = False
-                        routed["twin_lead"] = "Stopped sharing. I cannot see this screen."
+                    routed["needs_confirm"] = False
+                    routed["twin_lead"] = "Stopped sharing. I cannot see this screen."
                 return routed
     return None
 

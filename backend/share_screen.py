@@ -45,22 +45,52 @@ def may_capture(*, sharing: bool, confirmed: bool) -> bool:
     return bool(sharing and confirmed)
 
 
+_CURLY_APOSTROPHES = str.maketrans({
+    "\u2019": "'",
+    "\u2018": "'",
+    "\u02bc": "'",
+    "`": "'",
+})
+
+
+def _stop_text(text: str | None) -> str:
+    raw = (text or "").strip().lower().translate(_CURLY_APOSTROPHES)
+    cleaned = "".join(" " if ch == "'" else ch if ch.isalnum() or ch.isspace() else " " for ch in raw)
+    return " ".join(cleaned.split())
+
+
 def is_negated_stop(text: str | None) -> bool:
-    raw = " ".join((text or "").strip().lower().replace("'", "").split())
-    return any(neg in raw for neg in ("dont stop sharing", "do not stop sharing", "never stop sharing"))
+    raw = _stop_text(text)
+    stop_at = raw.find("stop sharing")
+    if stop_at < 0:
+        stop_at = raw.find("stop share screen")
+    if stop_at < 0:
+        return False
+    before = raw[:stop_at]
+    return any(token in before for token in (" not ", "dont", "don t", "do not", "never")) or before.startswith("not ")
 
 
 def is_stop_request(text: str | None) -> bool:
-    raw = " ".join((text or "").strip().lower().split())
+    raw = _stop_text(text)
     if not raw or is_negated_stop(text):
         return False
-    words = raw.replace("'", "").split()
-    if len(words) > 8:
-        return False
-    compact = " ".join(words)
-    if "stop sharing" not in compact and "stop share screen" not in compact:
-        return False
-    return words[0] in {"stop", "please", "can", "could", "would", "hey"} or compact.endswith(" please")
+    return raw in {
+        "stop sharing",
+        "please stop sharing",
+        "stop sharing please",
+        "can you stop sharing",
+        "could you stop sharing",
+        "would you stop sharing",
+        "hey stop sharing",
+        "stop share screen",
+        "please stop share screen",
+        "stop share screen please",
+        "can you stop share screen",
+        "stop sharing screen",
+        "please stop sharing screen",
+        "stop sharing screen please",
+        "can you stop sharing screen",
+    }
 
 
 def may_send_capture_externally(*, sharing: bool, external_confirmed: bool) -> bool:

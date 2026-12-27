@@ -168,18 +168,19 @@ public static class ChatFirstCore
             return RouteFor(ById("byo-ai")!, "language") with { NeedsConfirm = true };
         }
 
-        if (ShareScreenCore.IsNegatedStop(raw))
+        if (ShareScreenCore.IsStopRequest(raw))
         {
-            return null;
+            return RouteFor(ById("share-screen")!, "language") with
+            {
+                NeedsConfirm = false,
+                TwinLead = "Stopped sharing. I cannot see this screen.",
+            };
         }
 
-        if (ShareScreenCore.IsStopRequest(raw)
-            || IsMatch(n, "share my screen", "can you see my screen", "share screen", "look at my screen", "stop sharing"))
+        if (!ShareScreenCore.IsNegatedStop(raw)
+            && IsMatch(n, "share my screen", "can you see my screen", "share screen", "look at my screen"))
         {
-            var route = RouteFor(ById("share-screen")!, "language");
-            return ShareScreenCore.IsStopRequest(raw)
-                ? route with { NeedsConfirm = false, TwinLead = "Stopped sharing. I cannot see this screen." }
-                : route with { NeedsConfirm = true };
+            return RouteFor(ById("share-screen")!, "language") with { NeedsConfirm = true };
         }
 
         if (IsMatch(n, "clone my voice", "help me clone my voice", "voice clone", "make a likeness", "voice and avatar"))

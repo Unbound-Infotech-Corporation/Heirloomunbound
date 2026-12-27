@@ -58,10 +58,24 @@ public static class ShareScreenCore
     public static bool IsNegatedStop(string? text)
     {
         var normalized = ChatFirstCore.Normalize(text ?? "");
-        return normalized.Contains("dont stop sharing", StringComparison.Ordinal)
-            || normalized.Contains("don t stop sharing", StringComparison.Ordinal)
-            || normalized.Contains("do not stop sharing", StringComparison.Ordinal)
-            || normalized.Contains("never stop sharing", StringComparison.Ordinal);
+        var stopAt = normalized.IndexOf("stop sharing", StringComparison.Ordinal);
+        if (stopAt < 0)
+        {
+            stopAt = normalized.IndexOf("stop share screen", StringComparison.Ordinal);
+        }
+
+        if (stopAt < 0)
+        {
+            return false;
+        }
+
+        var before = normalized[..stopAt];
+        return before.Contains(" not ", StringComparison.Ordinal)
+            || before.StartsWith("not ", StringComparison.Ordinal)
+            || before.Contains("dont", StringComparison.Ordinal)
+            || before.Contains("don t", StringComparison.Ordinal)
+            || before.Contains("do not", StringComparison.Ordinal)
+            || before.Contains("never", StringComparison.Ordinal);
     }
 
     public static bool IsStopRequest(string? text)
@@ -72,20 +86,12 @@ public static class ShareScreenCore
             return false;
         }
 
-        var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length > 8)
-        {
-            return false;
-        }
-
-        if (!normalized.Contains("stop sharing", StringComparison.Ordinal)
-            && !normalized.Contains("stop share screen", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return words[0] is "stop" or "please" or "can" or "could" or "would" or "hey"
-            || normalized.EndsWith(" please", StringComparison.Ordinal);
+        return normalized is "stop sharing" or "please stop sharing" or "stop sharing please"
+            or "can you stop sharing" or "could you stop sharing" or "would you stop sharing"
+            or "hey stop sharing" or "stop share screen" or "please stop share screen"
+            or "stop share screen please" or "can you stop share screen"
+            or "stop sharing screen" or "please stop sharing screen" or "stop sharing screen please"
+            or "can you stop sharing screen";
     }
 
     public static bool IsLookRequest(string? text)
