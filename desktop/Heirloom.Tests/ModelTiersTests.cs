@@ -44,4 +44,12 @@ public class ModelTiersTests
         var picked = ModelPicker.PickGenerate(["qwen2.5:3b", "qwen3.5:9b", "llava:7b"]);
         Assert.Equal("qwen3.5:9b", picked);
     }
+
+    [Fact]
+    public void Selected_tier_picks_the_installed_daily_model()
+    {
+        Assert.Equal("qwen4:35b-a3b", ModelTiers.PickInstalled(["qwen3.5:9b", "qwen4:35b-a3b"], "pro"));
+        Assert.Equal("qwen3.5:122b-a10b", ModelTiers.WantedDailyModel("studio", ModelTiers.Estimate(16, 8)));
+        Assert.Equal("qwen3.5:397b-a17b", ModelTiers.Recommend(ModelTiers.Estimate(16, 8, dedicated: true)).DailyModel);
+    }
 }

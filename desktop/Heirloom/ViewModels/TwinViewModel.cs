@@ -838,7 +838,8 @@ public partial class TwinViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(reply) && !remoteTwin)
             {
                 await _host.Ollama.ProbeAsync(cancellationToken).ConfigureAwait(true);
-                var model = _host.Ollama.ChatModel;
+                var model = ModelTiers.PickInstalled(_host.Ollama.Models, _host.Settings.Current.ModelTier)
+                    ?? _host.Ollama.ChatModel;
                 if (_host.Ollama.IsReachable && !string.IsNullOrWhiteSpace(model))
                 {
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

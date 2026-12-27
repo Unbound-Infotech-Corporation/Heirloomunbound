@@ -16,16 +16,20 @@ public partial class ChatFirstViewModel : ObservableObject
         GrokBotOptIn = host.Settings.Current.GrokBotOptIn;
         CursorBridgeOptIn = host.Settings.Current.CursorBridgeOptIn;
         Hardware = ModelTiers.EstimateLocal(
-            string.Equals(host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase));
+            string.Equals(host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase),
+            probeGpu: false);
         RecommendedTier = ModelTiers.Recommend(Hardware);
         ModelGuide = ModelTiers.TwinGuide(Hardware);
         CursorStatus = ExternalBridgeCore.DetectCursor().Detail;
         RefreshChrome();
+        _ = RefreshHardwareAsync();
     }
 
     public IReadOnlyList<CapabilityGroup> Groups => ChatFirstCore.Groups;
-    public HardwareEstimate Hardware { get; }
-    public ModelTier RecommendedTier { get; }
+    public HardwareEstimate Hardware { get; private set; }
+    public ModelTier RecommendedTier { get; private set; }
+    public string SittingGoal { get; set; } = "";
+    public string LastTwinNote { get; set; } = "";
 
     public event EventHandler<ChatFirstRoute>? RouteApplied;
     public event EventHandler<string>? DocumentRequested;
@@ -74,8 +78,17 @@ public partial class ChatFirstViewModel : ObservableObject
     }
 
     partial void OnFocusedDocumentIdChanged(string value) => RefreshChrome();
-    partial void OnCardOpenChanged(bool value) => OnPropertyChanged(nameof(CardVis));
-    partial void OnConfirmOpenChanged(bool value) => OnPropertyChanged(nameof(ConfirmVis));
+    partial void OnCardOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CardVis));
+        OnPropertyChanged(nameof(GuidedOverlayVis));
+    }
+
+    partial void OnConfirmOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ConfirmVis));
+        OnPropertyChanged(nameof(GuidedOverlayVis));
+    }
     partial void OnCapabilitiesOpenChanged(bool value) => OnPropertyChanged(nameof(CapabilitiesVis));
 
     partial void OnGrokBotOptInChanged(bool value)
@@ -100,9 +113,23 @@ public partial class ChatFirstViewModel : ObservableObject
 
     public void ApplyRoute(ChatFirstRoute route)
     {
+        if (IsOwnerOnly(route) && !_host.CanEdit)
+        {
+            _active = route;
+            CapabilitiesOpen = false;
+            ConfirmOpen = false;
+            CardOpen = true;
+            CardTitle = TitleFor(route);
+            CardLead = "That stays with the owner. I can still sit with you and answer from what was filed.";
+            CardSteps = "";
+            CardAction = "Stay with Twin";
+            RouteApplied?.Invoke(this, route);
+            return;
+        }
+
         _active = route;
         CapabilitiesOpen = false;
-        CardStep = 0;
+        CardStep = -1;
         CardTitle = TitleFor(route);
         CardLead = route.TwinLead;
         CardSteps = StepsFor(route);
@@ -110,14 +137,6 @@ public partial class ChatFirstViewModel : ObservableObject
         CardOpen = true;
         ConfirmOpen = false;
         _grokConfirmedThisTurn = false;
-
-        if (route.Kind is ChatFirstCore.KindWorkstation)
-        {
-            if (!_host.CanEdit)
-            {
-                CardLead = "Heir sitting stays with the Twin. Workstation Mode stays with the owner.";
-            }
-        }
 
         if (route.NeedsConfirm)
         {
@@ -128,6 +147,21 @@ public partial class ChatFirstViewModel : ObservableObject
         }
 
         RouteApplied?.Invoke(this, route);
+    }
+
+    public void FocusDocument(string id)
+    {
+        FocusedDocumentId = id ?? "";
+    }
+
+    public bool CanOpenDocument(string id)
+    {
+        if (_host.CanEdit)
+        {
+            return true;
+        }
+
+        return id is not ("assistant" or "setup" or "home" or "writing" or "code" or "caretaker" or "style");
     }
 
     [RelayCommand]
@@ -159,22 +193,29 @@ public partial class ChatFirstViewModel : ObservableObject
     [RelayCommand]
     public void OpenSettings()
     {
-        FocusedDocumentId = "settings";
-        DocumentRequested?.Invoke(this, "settings");
+        TryFocusAndOpen("settings");
     }
 
     [RelayCommand]
     public void OpenModels()
     {
-        FocusedDocumentId = "models";
-        DocumentRequested?.Invoke(this, "models");
+        TryFocusAndOpen("models");
     }
 
     [RelayCommand]
     public void OpenBackup()
     {
-        FocusedDocumentId = "setup";
-        DocumentRequested?.Invoke(this, "setup");
+        if (!_host.CanEdit)
+        {
+            CardOpen = true;
+            CardTitle = "Backup";
+            CardLead = "Backup stays with the owner.";
+            CardSteps = "";
+            FocusedDocumentId = "";
+            return;
+        }
+
+        TryFocusAndOpen("setup");
     }
 
     [RelayCommand]
@@ -188,8 +229,14 @@ public partial class ChatFirstViewModel : ObservableObject
     [RelayCommand]
     public void ContinueCard()
     {
-        if (_active is null)
+        if (_active is null || ConfirmOpen)
         {
+            return;
+        }
+
+        if (IsOwnerOnly(_active) && !_host.CanEdit)
+        {
+            CardLead = "That stays with the owner. I can still sit with you and answer from what was filed.";
             return;
         }
 
@@ -210,8 +257,7 @@ public partial class ChatFirstViewModel : ObservableObject
 
         if (!string.IsNullOrWhiteSpace(_active.DocumentId))
         {
-            FocusedDocumentId = _active.DocumentId;
-            DocumentRequested?.Invoke(this, _active.DocumentId);
+            TryFocusAndOpen(_active.DocumentId);
         }
     }
 
@@ -221,6 +267,14 @@ public partial class ChatFirstViewModel : ObservableObject
         if (_active is null)
         {
             ConfirmOpen = false;
+            return;
+        }
+
+        if (!_host.CanEdit)
+        {
+            ConfirmOpen = false;
+            CardLead = "That stays with the owner. Nothing left this local Twin.";
+            CardOpen = true;
             return;
         }
 
@@ -252,7 +306,10 @@ public partial class ChatFirstViewModel : ObservableObject
                 "workstation");
             var detect = ExternalBridgeCore.DetectCursor();
             CursorStatus = detect.Detail;
-            var handoff = ExternalBridgeCore.WriteHandoff(root, "Owner asked the Twin to prepare a Cursor handoff.");
+            var goal = string.IsNullOrWhiteSpace(SittingGoal)
+                ? "Owner asked the Twin to prepare a Cursor handoff."
+                : SittingGoal;
+            var handoff = ExternalBridgeCore.WriteHandoff(root, goal, LastTwinNote);
             CardLead = handoff.TwinLead + " Folder: " + handoff.Folder;
             CardOpen = true;
         }
@@ -284,6 +341,50 @@ public partial class ChatFirstViewModel : ObservableObject
         OnPropertyChanged(nameof(CardVis));
         OnPropertyChanged(nameof(ConfirmVis));
         OnPropertyChanged(nameof(CapabilitiesVis));
+        OnPropertyChanged(nameof(GuidedOverlayVis));
+    }
+
+    public Visibility GuidedOverlayVis =>
+        CardOpen || ConfirmOpen ? Visibility.Visible : Visibility.Collapsed;
+
+    private async Task RefreshHardwareAsync()
+    {
+        try
+        {
+            var dedicated = string.Equals(_host.Settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase);
+            var hardware = await Task.Run(() => ModelTiers.EstimateLocal(dedicated)).ConfigureAwait(true);
+            Hardware = hardware;
+            RecommendedTier = ModelTiers.Recommend(hardware);
+            ModelGuide = ModelTiers.TwinGuide(hardware);
+        }
+        catch
+        {
+            // Keep the RAM-only estimate from construction.
+        }
+    }
+
+    private void TryFocusAndOpen(string id)
+    {
+        if (!CanOpenDocument(id))
+        {
+            FocusedDocumentId = "";
+            CardOpen = true;
+            CardLead = "That stays with the owner.";
+            return;
+        }
+
+        FocusedDocumentId = id;
+        DocumentRequested?.Invoke(this, id);
+    }
+
+    private static bool IsOwnerOnly(ChatFirstRoute route)
+    {
+        if (route.Kind is ChatFirstCore.KindBackup or ChatFirstCore.KindWorkstation or ChatFirstCore.KindGrokBot or ChatFirstCore.KindCursor)
+        {
+            return true;
+        }
+
+        return ChatFirstCore.ById(route.CapabilityId)?.OwnerOnly == true;
     }
 
     private static string TitleFor(ChatFirstRoute route) =>

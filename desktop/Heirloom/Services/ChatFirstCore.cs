@@ -126,22 +126,22 @@ public static class ChatFirstCore
             return new ChatFirstRoute(KindSettings, "settings", "language", raw, "Settings stay in the File menu until you need them. I can open them now.", "settings");
         }
 
-        if (IsMatch(n, "models and storage", "models & storage", "open models", "model tier", "which model"))
+        if (IsMatch(n, "models and storage", "models & storage", "open models", "choose a model tier"))
         {
             return new ChatFirstRoute(KindModels, "models", "language", raw, "I can recommend a talking mind from this computer's memory, with Standard as the quality floor.", "models");
         }
 
-        if (IsMatch(n, "open backup", "back up", "backup my vault", "make a backup"))
+        if (IsMatch(n, "open backup", "backup my vault", "make a backup", "back up my vault"))
         {
             return new ChatFirstRoute(KindBackup, "backup", "language", raw, "Backup stays with you. I can open Setup Center so you can keep a copy of this vault.", "setup");
         }
 
-        if (IsMatch(n, "workstation mode", "open workstation", "full studio", "power user"))
+        if (IsMatch(n, "workstation mode", "open workstation", "open workstation mode"))
         {
             return RouteFor(ById("workstation")!, "language");
         }
 
-        if (IsMatch(n, "connect grok bot", "connect grok", "use grok bot", "grok bot"))
+        if (IsMatch(n, "connect grok bot", "connect grok", "use grok bot"))
         {
             return RouteFor(ById("grok-bot")!, "language") with { NeedsConfirm = true };
         }
@@ -151,22 +151,22 @@ public static class ChatFirstCore
             return RouteFor(ById("cursor")!, "language") with { NeedsConfirm = true };
         }
 
-        if (IsMatch(n, "clone my voice", "help me clone my voice", "voice clone", "make a likeness", "voice and avatar", "talking picture"))
+        if (IsMatch(n, "clone my voice", "help me clone my voice", "voice clone", "make a likeness", "voice and avatar"))
         {
             return RouteFor(ById("voice")!, "language");
         }
 
-        if (IsMatch(n, "tell my story", "help me tell my story", "biographer", "interview me", "tell your story"))
+        if (IsMatch(n, "tell my story", "help me tell my story", "interview me", "tell your story", "help me tell my story"))
         {
             return RouteFor(ById("story")!, "language");
         }
 
-        if (IsMatch(n, "record a memory", "memory vault", "file a memory", "open the vault", "open archive"))
+        if (IsMatch(n, "record a memory", "open memory vault", "file a memory", "open the vault", "open archive"))
         {
             return RouteFor(ById("vault")!, "language");
         }
 
-        if (IsMatch(n, "write a letter", "heir portal", "letters and heir", "sealed letter", "for my heirs"))
+        if (IsMatch(n, "write a letter", "open heir portal", "letters and heir portal", "write a sealed letter"))
         {
             return RouteFor(ById("letters")!, "language");
         }
@@ -210,6 +210,41 @@ public static class ChatFirstCore
             item.DocumentId,
             NeedsConfirm: item.Id is "grok-bot" or "cursor");
 
-    private static bool IsMatch(string normalized, params string[] phrases) =>
-        phrases.Any(phrase => normalized == Normalize(phrase) || normalized.Contains(Normalize(phrase), StringComparison.Ordinal));
+    private static readonly HashSet<string> RequestStarts = new(StringComparer.Ordinal)
+    {
+        "help", "open", "record", "clone", "connect", "hand", "make", "write", "tell", "show", "go", "start", "please", "choose",
+    };
+
+    private static bool IsMatch(string normalized, params string[] phrases)
+    {
+        foreach (var phrase in phrases)
+        {
+            var needle = Normalize(phrase);
+            if (needle.Length == 0)
+            {
+                continue;
+            }
+
+            if (normalized == needle)
+            {
+                return true;
+            }
+
+            if (!ContainsWholePhrase(normalized, needle))
+            {
+                continue;
+            }
+
+            var words = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length <= 8 || RequestStarts.Contains(words[0]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsWholePhrase(string haystack, string needle) =>
+        (" " + haystack + " ").Contains(" " + needle + " ", StringComparison.Ordinal);
 }

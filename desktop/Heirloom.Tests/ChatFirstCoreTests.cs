@@ -47,5 +47,9 @@ public class ChatFirstCoreTests
     public void Unrelated_sitting_talk_does_not_route()
     {
         Assert.Null(ChatFirstCore.TryRoute("what was the farm like in Vermont?"));
+        Assert.Null(ChatFirstCore.TryRoute("I need to back up the truck before supper."));
+        Assert.Null(ChatFirstCore.TryRoute("My father was a power user of the old radio."));
+        Assert.Null(ChatFirstCore.TryRoute("She wrote letters for my heirs every Christmas."));
+        Assert.Null(ChatFirstCore.TryRoute("Which model of tractor did we keep in the barn?"));
     }
 }

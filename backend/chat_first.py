@@ -91,16 +91,33 @@ GROUPS: tuple[dict[str, Any], ...] = (
 
 _PHRASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("settings", ("open settings", "open setting", "go to settings", "show settings")),
-    ("models", ("models and storage", "models storage", "open models", "model tier", "which model")),
-    ("backup", ("open backup", "back up", "backup my vault", "make a backup")),
-    ("workstation", ("workstation mode", "open workstation", "full studio", "power user")),
-    ("grok-bot", ("connect grok bot", "connect grok", "use grok bot", "grok bot")),
+    ("models", ("models and storage", "models storage", "open models", "choose a model tier")),
+    ("backup", ("open backup", "backup my vault", "make a backup", "back up my vault")),
+    ("workstation", ("workstation mode", "open workstation", "open workstation mode")),
+    ("grok-bot", ("connect grok bot", "connect grok", "use grok bot")),
     ("cursor", ("hand this off to cursor", "open cursor", "handoff to cursor", "build an app in cursor", "cursor workstation")),
-    ("voice", ("clone my voice", "help me clone my voice", "voice clone", "make a likeness", "voice and avatar", "talking picture")),
-    ("story", ("tell my story", "help me tell my story", "biographer", "interview me", "tell your story")),
-    ("vault", ("record a memory", "memory vault", "file a memory", "open the vault", "open archive")),
-    ("letters", ("write a letter", "heir portal", "letters and heir", "sealed letter", "for my heirs")),
+    ("voice", ("clone my voice", "help me clone my voice", "voice clone", "make a likeness", "voice and avatar")),
+    ("story", ("tell my story", "help me tell my story", "interview me", "tell your story")),
+    ("vault", ("record a memory", "open memory vault", "file a memory", "open the vault", "open archive")),
+    ("letters", ("write a letter", "open heir portal", "letters and heir portal", "write a sealed letter")),
 )
+
+_REQUEST_STARTS = {
+    "help",
+    "open",
+    "record",
+    "clone",
+    "connect",
+    "hand",
+    "make",
+    "write",
+    "tell",
+    "show",
+    "go",
+    "start",
+    "please",
+    "choose",
+}
 
 
 def normalize(text: str | None) -> str:
@@ -155,12 +172,24 @@ def try_route(text: str | None) -> dict[str, Any] | None:
     for capability_id, phrases in _PHRASES:
         for phrase in phrases:
             needle = normalize(phrase)
-            if normalized == needle or needle in normalized:
+            if _phrase_matches(normalized, needle):
                 item = item_by_id(capability_id)
                 if item is None:
                     return None
                 return _route(item, "language")
     return None
+
+
+def _phrase_matches(normalized: str, needle: str) -> bool:
+    if not needle:
+        return False
+    if normalized == needle:
+        return True
+    hay = f" {normalized} "
+    if f" {needle} " not in hay:
+        return False
+    words = normalized.split()
+    return len(words) <= 8 or (words[0] in _REQUEST_STARTS)
 
 
 def same_flow(menu: dict[str, Any], language: dict[str, Any]) -> bool:

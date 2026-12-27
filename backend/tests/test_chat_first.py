@@ -37,6 +37,10 @@ def test_grok_and_cursor_need_confirm():
 
 def test_unrelated_chat_does_not_route():
     assert try_route("what was the farm like in Vermont?") is None
+    assert try_route("I need to back up the truck before supper.") is None
+    assert try_route("My father was a power user of the old radio.") is None
+    assert try_route("She wrote letters for my heirs every Christmas.") is None
+    assert try_route("Which model of tractor did we keep in the barn?") is None
 
 
 def test_catalog_keeps_product_name_and_groups():

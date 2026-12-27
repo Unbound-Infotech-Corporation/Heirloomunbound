@@ -10,12 +10,14 @@ public sealed class ProvisionService
     private readonly OllamaService _ollama;
     private readonly WhisperService _whisper;
     private readonly AvatarEngineService _avatar;
+    private readonly SettingsStore _settings;
 
-    public ProvisionService(OllamaService ollama, WhisperService whisper, AvatarEngineService avatar)
+    public ProvisionService(OllamaService ollama, WhisperService whisper, AvatarEngineService avatar, SettingsStore settings)
     {
         _ollama = ollama;
         _whisper = whisper;
         _avatar = avatar;
+        _settings = settings;
     }
 
     public string LastMessage { get; private set; } = "";
@@ -256,9 +258,13 @@ public sealed class ProvisionService
     private async Task<bool> PullMindsAsync(bool pullVision, IProgress<string> progress, CancellationToken cancellationToken)
     {
         await _ollama.ProbeAsync(cancellationToken).ConfigureAwait(false);
-        var hardware = ModelTiers.EstimateLocal();
-        var wanted = ModelTiers.Recommend(hardware).DailyModel;
-        if (_ollama.ChatModel is null || ModelTiers.IsBelowFloor(_ollama.ChatModel))
+        var dedicated = string.Equals(_settings.Current.MachineRole, "dedicated", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(_settings.Current.InstallProfile, "dedicated", StringComparison.OrdinalIgnoreCase);
+        var hardware = ModelTiers.EstimateLocal(dedicated);
+        var wanted = ModelTiers.WantedDailyModel(_settings.Current.ModelTier, hardware);
+        var selected = string.IsNullOrWhiteSpace(_settings.Current.ModelTier) ? ModelTiers.Recommend(hardware).Id : _settings.Current.ModelTier;
+        var installed = ModelTiers.PickInstalled(_ollama.Models, selected);
+        if (installed is null || _ollama.ChatModel is null || ModelTiers.IsBelowFloor(_ollama.ChatModel))
         {
             LastMessage = await _ollama.PullAsync(wanted, progress, cancellationToken).ConfigureAwait(false);
         }

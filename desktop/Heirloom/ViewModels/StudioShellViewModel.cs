@@ -56,7 +56,7 @@ public partial class StudioShellViewModel : ObservableObject
         KitchenSink = new KitchenSinkViewModel();
         Coach = new VendorCoachViewModel(host);
         SetupReminder.VisibilityChanged += (_, _) => SyncReminderChrome();
-        SetupReminder.OpenDocumentRequested += (_, id) => OpenDocument(id);
+        SetupReminder.OpenDocumentRequested += (_, id) => OpenDocumentFromChatFirst(id);
         SyncReminderChrome();
         Skills = new SkillsViewModel(host);
         Library = new LibraryViewModel(host);
@@ -88,7 +88,12 @@ public partial class StudioShellViewModel : ObservableObject
         };
         Twin.Filed += (_, _) => ReloadVaultRooms();
         Twin.VideoStudioRequested += (_, intent) => UiDispatch.Post(() => OpenVideoStudio(intent));
-        Twin.ChatFirstRequested += (_, route) => UiDispatch.Post(() => ApplyChatFirstRoute(route));
+        Twin.ChatFirstRequested += (_, route) => UiDispatch.Post(() =>
+        {
+            ChatFirst.SittingGoal = Twin.Lines.LastOrDefault(line => line.Role == "you")?.Text ?? route.Cue;
+            ChatFirst.LastTwinNote = Twin.LastOfferScript;
+            ApplyChatFirstRoute(route);
+        });
         ChatFirst.RouteApplied += (_, route) => UiDispatch.Post(() => CueTwin(route));
         ChatFirst.DocumentRequested += (_, id) => UiDispatch.Post(() => OpenDocument(id));
         ChatFirst.WorkstationChanged += (_, _) => UiDispatch.Post(() =>
@@ -237,6 +242,7 @@ public partial class StudioShellViewModel : ObservableObject
         if (!_host.CanEdit && id is "assistant" or "setup" or "home" or "writing" or "code")
         {
             StatusLine = "Heir mode. That stays with the owner.";
+            ChatFirst.FocusDocument("");
             return;
         }
 
@@ -244,6 +250,15 @@ public partial class StudioShellViewModel : ObservableObject
         {
             StatusLine = "Heir mode. That page stays with the owner.";
             return;
+        }
+
+        if (!ChatFirst.WorkstationMode && id != "twin")
+        {
+            ChatFirst.FocusDocument(id);
+        }
+        else if (!ChatFirst.WorkstationMode && id == "twin")
+        {
+            ChatFirst.BackToConversation();
         }
 
         _open.Add(id);
@@ -460,6 +475,8 @@ public partial class StudioShellViewModel : ObservableObject
         Twin.OfferModelGuide(ChatFirst.ModelGuide);
         _ = SetupReminder.RefreshAsync();
     }
+
+    private void OpenDocumentFromChatFirst(string id) => OpenDocument(id);
 
     private void ApplyChatFirstRoute(ChatFirstRoute route)
     {

@@ -40,7 +40,10 @@ public sealed partial class MainPage : Page
                 or nameof(ChatFirstViewModel.ChatFirstVis)
                 or nameof(ChatFirstViewModel.WorkstationVis)
                 or nameof(ChatFirstViewModel.ChatMenuVis)
-                or nameof(ChatFirstViewModel.FocusedDocVis))
+                or nameof(ChatFirstViewModel.FocusedDocVis)
+                or nameof(ChatFirstViewModel.CardOpen)
+                or nameof(ChatFirstViewModel.ConfirmOpen)
+                or nameof(ChatFirstViewModel.GuidedOverlayVis))
             {
                 SyncChrome();
             }
@@ -126,9 +129,10 @@ public sealed partial class MainPage : Page
     {
         var workstation = ViewModel.ChatFirst.WorkstationMode;
         var focused = !workstation && !string.IsNullOrWhiteSpace(ViewModel.ChatFirst.FocusedDocumentId);
+        var guided = ViewModel.ChatFirst.CardOpen || ViewModel.ChatFirst.ConfirmOpen;
         ChatFirstMenuBar.Visibility = workstation ? Visibility.Collapsed : Visibility.Visible;
         WorkstationMenuBar.Visibility = workstation ? Visibility.Visible : Visibility.Collapsed;
-        ChatFirstShell.Visibility = !workstation && !focused ? Visibility.Visible : Visibility.Collapsed;
+        ChatFirstShell.Visibility = (!workstation && !focused) || guided ? Visibility.Visible : Visibility.Collapsed;
         StudioBody.Visibility = workstation || focused ? Visibility.Visible : Visibility.Collapsed;
         BackToChatButton.Visibility = focused ? Visibility.Visible : Visibility.Collapsed;
         if (!workstation)

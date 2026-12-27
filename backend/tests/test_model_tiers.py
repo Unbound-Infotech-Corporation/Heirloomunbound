@@ -44,3 +44,4 @@ def test_twin_guide_names_standard_floor():
     setup = setup_catalog()
     assert setup["model_tier_floor"] == "standard"
     assert setup["model_tiers"]["floor"] == "standard"
+    assert recommend_tier(16, 8, dedicated=True)["daily_model"] == "qwen3.5:397b-a17b"

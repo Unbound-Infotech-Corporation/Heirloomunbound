@@ -91,11 +91,44 @@ public static class ModelTiers
         return new HardwareEstimate(ram, vram, dedicated, line);
     }
 
-    public static HardwareEstimate EstimateLocal(bool dedicated = false)
+    public static HardwareEstimate EstimateLocal(bool dedicated = false, bool probeGpu = true)
     {
         var ram = ReadRamGb();
-        var vram = ReadVramGb();
+        var vram = probeGpu ? ReadVramGb() : 0;
         return Estimate(ram, vram, dedicated, $"{ram} GB RAM, {vram} GB GPU");
+    }
+
+    public static string WantedDailyModel(string? selectedTier, HardwareEstimate hardware)
+    {
+        if (!string.IsNullOrWhiteSpace(selectedTier))
+        {
+            return Resolve(selectedTier).DailyModel;
+        }
+
+        return Recommend(hardware).DailyModel;
+    }
+
+    public static string? PickInstalled(IEnumerable<string> models, string? selectedTier)
+    {
+        var list = models.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()).ToList();
+        if (list.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(selectedTier))
+        {
+            foreach (var tag in Resolve(selectedTier).Models)
+            {
+                var hit = list.FirstOrDefault(m => m.Contains(tag, StringComparison.OrdinalIgnoreCase));
+                if (hit is not null)
+                {
+                    return hit;
+                }
+            }
+        }
+
+        return null;
     }
 
     public static ModelTier Recommend(HardwareEstimate hardware)
@@ -224,10 +257,98 @@ public static class ModelTiers
 
     private static int ReadVramGb()
     {
+        var nvidia = ReadNvidiaVramGb();
+        if (nvidia > 0)
+        {
+            return nvidia;
+        }
+
+        var amd = ReadAmdVramGb();
+        if (amd > 0)
+        {
+            return amd;
+        }
+
+        return ReadWindowsAdapterVramGb();
+    }
+
+    private static int ReadNvidiaVramGb()
+    {
+        var exe = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "nvidia-smi.exe" : "nvidia-smi";
+        var output = RunProbe(exe, "--query-gpu=memory.total --format=csv,noheader,nounits");
+        return ParseMibToGb(output);
+    }
+
+    private static int ReadAmdVramGb()
+    {
+        var output = RunProbe("rocm-smi", "--showmeminfo vram --csv");
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return 0;
+        }
+
+        foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Contains("vram", StringComparison.OrdinalIgnoreCase) && line.Any(char.IsDigit))
+            {
+                var gb = ParseBytesOrMibToGb(line);
+                if (gb > 0)
+                {
+                    return gb;
+                }
+            }
+        }
+
+        return ParseMibToGb(output);
+    }
+
+    private static int ReadWindowsAdapterVramGb()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            return 0;
+        }
+
         try
         {
-            var exe = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "nvidia-smi.exe" : "nvidia-smi";
-            using var proc = Process.Start(new ProcessStartInfo(exe, "--query-gpu=memory.total --format=csv,noheader,nounits")
+            var best = 0L;
+            using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+            if (root is null)
+            {
+                return 0;
+            }
+
+            foreach (var name in root.GetSubKeyNames())
+            {
+                using var adapter = root.OpenSubKey(name);
+                var raw = adapter?.GetValue("HardwareInformation.qwMemorySize");
+                var bytes = raw switch
+                {
+                    long l => l,
+                    int i => i,
+                    byte[] b when b.Length >= 8 => BitConverter.ToInt64(b, 0),
+                    _ => 0L,
+                };
+                if (bytes > best)
+                {
+                    best = bytes;
+                }
+            }
+
+            return best <= 0 ? 0 : Math.Max(1, (int)Math.Round(best / (1024d * 1024d * 1024d)));
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static string? RunProbe(string exe, string args)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo(exe, args)
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -236,28 +357,61 @@ public static class ModelTiers
             });
             if (proc is null)
             {
-                return 0;
+                return null;
             }
 
-            var output = proc.StandardOutput.ReadToEnd();
-            proc.WaitForExit(2000);
-            var first = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            if (first is null)
+            if (!proc.WaitForExit(2000))
             {
-                return 0;
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                    // Best-effort stop so a hung driver query cannot freeze launch.
+                }
+
+                return null;
             }
 
-            var digits = new string(first.Where(c => char.IsDigit(c) || c == '.').ToArray());
-            if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var mib) || mib <= 0)
-            {
-                return 0;
-            }
-
-            return Math.Max(1, (int)Math.Round(mib / 1024d));
+            return proc.StandardOutput.ReadToEnd();
         }
         catch
         {
+            return null;
+        }
+    }
+
+    private static int ParseMibToGb(string? output)
+    {
+        var first = (output ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (first is null)
+        {
             return 0;
         }
+
+        var digits = new string(first.Where(c => char.IsDigit(c) || c == '.').ToArray());
+        if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var mib) || mib <= 0)
+        {
+            return 0;
+        }
+
+        return Math.Max(1, (int)Math.Round(mib / 1024d));
+    }
+
+    private static int ParseBytesOrMibToGb(string line)
+    {
+        var digits = new string(line.Where(c => char.IsDigit(c) || c == '.').ToArray());
+        if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return 0;
+        }
+
+        if (value > 1024 * 1024)
+        {
+            return Math.Max(1, (int)Math.Round(value / (1024d * 1024d * 1024d)));
+        }
+
+        return Math.Max(1, (int)Math.Round(value / 1024d));
     }
 }

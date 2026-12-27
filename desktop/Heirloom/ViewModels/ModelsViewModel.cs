@@ -286,7 +286,8 @@ public partial class ModelsViewModel : ObservableObject
         QualityTier = tier.Id;
         _host.Settings.Current.ModelTier = tier.Id;
         _host.Settings.Save();
-        QualityGuide = tier.Summary;
+        QualityGuide = tier.Summary + " Twin will use " + tier.DailyModel + " when it is on this computer.";
+        _ = ApplyQualityTierAsync(tier);
     }
 
     [RelayCommand]
@@ -329,6 +330,24 @@ public partial class ModelsViewModel : ObservableObject
         _host.Settings.Save();
         await RefreshAsync().ConfigureAwait(true);
         Busy = false;
+    }
+
+    private async Task ApplyQualityTierAsync(ModelTier tier)
+    {
+        try
+        {
+            await _host.Ollama.ProbeAsync().ConfigureAwait(true);
+            if (ModelTiers.PickInstalled(_host.Ollama.Models, tier.Id) is null && _host.Ollama.IsReachable)
+            {
+                Progress = "Getting " + tier.DailyModel + " ready…";
+                Progress = SetupCopy.FriendlyLine(
+                    await _host.Ollama.PullAsync(tier.DailyModel, new Progress<string>(m => Progress = SetupCopy.FriendlyLine(m))).ConfigureAwait(true));
+            }
+        }
+        catch (Exception ex)
+        {
+            Progress = SetupCopy.HumanFault(ex, "getting the talking mind ready");
+        }
     }
 
     private string ReadDisk()
