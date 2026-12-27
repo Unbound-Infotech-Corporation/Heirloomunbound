@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from . import config
 from .engine_probes import (
@@ -29,6 +30,29 @@ from .studio_log import info as log_info
 from .studio_log import warn as log_warn
 
 ProgressFn = Callable[[str], None]
+
+_BELOW_FLOOR = re.compile(r"(^|[:\-_])([0-3](\.\d+)?)b\b", re.IGNORECASE)
+_SIZE = re.compile(r"(\d+(?:\.\d+)?)b\b", re.IGNORECASE)
+_STANDARD_FAMILIES = ("qwen3.5", "qwen3:14b", "qwen4", "qwen3.8", "deepseek-v4")
+
+
+def meets_standard_floor(tag: str | None) -> bool:
+    """True when an installed tag is at least the Standard talking-mind floor."""
+    name = str(tag or "").strip().lower()
+    if not name:
+        return False
+    if "tinyllama" in name or "phi3:mini" in name or "gemma:2b" in name:
+        return False
+    if _BELOW_FLOOR.search(name):
+        return False
+    sizes = [float(item) for item in _SIZE.findall(name)]
+    if sizes and max(sizes) < 9:
+        return False
+    return any(name.startswith(family) or family in name for family in _STANDARD_FAMILIES)
+
+
+def has_standard_mind(models: Iterable[object] | None) -> bool:
+    return any(meets_standard_floor(str(item)) for item in (models or []))
 
 _ENGINE_URL_KEYS = {
     "voicebox_url": VOICEBOX_DEFAULT,
@@ -278,9 +302,7 @@ def provision(
         ol = probe_ollama()
         if ol.get("ready"):
             models = ol.get("models") or []
-            if "twin" in wanted and not any(
-                str(m).startswith(("qwen3.5", "qwen3:14b", "qwen4", "qwen3.8")) for m in models
-            ):
+            if "twin" in wanted and not has_standard_mind(models):
                 note("Pulling the Standard talking mind via Ollama…")
                 _run(["ollama", "pull", "qwen3.5:9b"], timeout=3600)
             if "vision" in wanted and not any(

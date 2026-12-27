@@ -152,3 +152,11 @@ def test_connection_uses_a_tiny_ping_and_human_success():
     assert result["ok"] is True
     assert "Connection worked" in result["detail"]
     assert SECRET not in json.dumps(result)
+
+
+def test_router_source_requires_confirm_before_a_connection_check():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "routers" / "byo_ai.py").read_text(encoding="utf-8")
+    assert "if not body.confirmed:" in source
+    assert "Confirm this tiny connection check" in source

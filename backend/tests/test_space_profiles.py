@@ -18,6 +18,7 @@ from studio_setup import (
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "companion_desktop"))
 from heirloom.dedicated import apply_machine_role, write_install_profile  # noqa: E402
+from heirloom.models import has_standard_mind, meets_standard_floor  # noqa: E402
 from heirloom.space_profiles import (  # noqa: E402
     normalize_profile_id as companion_normalize,
     provision_features as companion_features,
@@ -193,3 +194,15 @@ def test_installer_sources_name_heirloom_unbound_and_four_sizes():
     bat = (root / "desktop" / "installer" / "Build-HeirloomUnbound-Setup.bat").read_text(encoding="utf-8")
     assert "HeirloomUnboundSetup" in bat
     assert "ISCC" in bat
+
+
+def test_companion_standard_floor_rejects_tiny_qwen_tags():
+    assert meets_standard_floor("qwen3.5:9b")
+    assert meets_standard_floor("qwen3:14b")
+    assert meets_standard_floor("qwen4:35b-a3b")
+    assert not meets_standard_floor("qwen3.5:2b")
+    assert not meets_standard_floor("qwen3.5:0.8b")
+    assert not meets_standard_floor("qwen3.5:4b")
+    assert not meets_standard_floor("qwen2.5:3b")
+    assert not has_standard_mind(["qwen3.5:2b", "nomic-embed-text"])
+    assert has_standard_mind(["qwen3.5:2b", "qwen3.5:9b"])

@@ -2276,6 +2276,10 @@
                                 <Button Command="{x:Bind ViewModel.ChatFirst.TestByoKeyCommand}" Content="Test connection" Style="{StaticResource StudioButtonQuiet}" />
                                 <Button Command="{x:Bind ViewModel.ChatFirst.RemoveByoKeyCommand}" Content="Remove key" Style="{StaticResource StudioButtonQuiet}" />
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.ChatFirst.ByoTestConfirmVis, Mode=OneWay}">
+                                <Button Command="{x:Bind ViewModel.ChatFirst.ConfirmByoTestCommand}" Content="Confirm test" Style="{StaticResource StudioButtonPrimary}" />
+                                <Button Command="{x:Bind ViewModel.ChatFirst.DeclineByoTestCommand}" Content="Do not send" Style="{StaticResource StudioButtonQuiet}" />
+                            </StackPanel>
                             <Grid MinHeight="32" Width="320">
                                 <TextBlock VerticalAlignment="Center" Style="{StaticResource StudioOverline}" Text="Share Screen" />
                                 <ToggleSwitch HorizontalAlignment="Right" AutomationProperties.Name="Share Screen" IsOn="{x:Bind ViewModel.ChatFirst.ShareScreenOptIn, Mode=TwoWay}" />

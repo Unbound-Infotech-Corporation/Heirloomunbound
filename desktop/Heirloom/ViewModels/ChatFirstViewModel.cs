@@ -62,6 +62,7 @@ public partial class ChatFirstViewModel : ObservableObject
     [ObservableProperty] private string _byoAiKeyDraft = "";
     [ObservableProperty] private string _byoAiHint = "No key stored.";
     [ObservableProperty] private string _byoTestStatus = "";
+    [ObservableProperty] private bool _byoTestConfirmOpen;
     [ObservableProperty] private string _grokBotStatus = "Grok Bot stays off until you opt in. Free tier first. Paid only if you choose to upgrade.";
     [ObservableProperty] private bool _shareScreenOptIn;
     [ObservableProperty] private bool _sharingScreen;
@@ -97,6 +98,7 @@ public partial class ChatFirstViewModel : ObservableObject
     public Visibility ConfirmVis => ConfirmOpen ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CapabilitiesVis => CapabilitiesOpen ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SharingVis => SharingScreen ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ByoTestConfirmVis => ByoTestConfirmOpen ? Visibility.Visible : Visibility.Collapsed;
     public string SharingLabel => ShareScreenCore.Indicator(SharingScreen).Label;
     public bool CanUseWorkstation => _host.CanEdit;
     public bool MayLeaveLocalTwin => ExternalBridgeCore.MayLeaveLocalTwin(GrokBotOptIn, _grokConfirmedThisTurn);
@@ -208,6 +210,8 @@ public partial class ChatFirstViewModel : ObservableObject
         OnPropertyChanged(nameof(SharingLabel));
         OnPropertyChanged(nameof(MayCaptureScreen));
     }
+
+    partial void OnByoTestConfirmOpenChanged(bool value) => OnPropertyChanged(nameof(ByoTestConfirmVis));
 
     public ChatFirstRoute? TryRoute(string text) => ChatFirstCore.TryRoute(text);
 
@@ -575,19 +579,34 @@ public partial class ChatFirstViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task TestByoKeyAsync()
+    public void TestByoKey()
     {
         RefreshByoHint();
+        ByoTestConfirmOpen = false;
         if (!ByoAiOptIn)
         {
             ByoTestStatus = "Turn on Bring Your Own AI first. A test sends a tiny check to that provider.";
             return;
         }
 
-        var key = ReadByoKey();
-        if (string.IsNullOrWhiteSpace(key))
+        if (string.IsNullOrWhiteSpace(ReadByoKey()))
         {
             ByoTestStatus = "No key stored for that provider.";
+            return;
+        }
+
+        ByoTestConfirmOpen = true;
+        ByoTestStatus = "Confirm this tiny connection check. A tiny check leaves this computer. Your local Twin stays private and in charge.";
+    }
+
+    [RelayCommand]
+    public async Task ConfirmByoTestAsync()
+    {
+        ByoTestConfirmOpen = false;
+        var key = ReadByoKey();
+        if (!ByoAiOptIn || string.IsNullOrWhiteSpace(key))
+        {
+            ByoTestStatus = "Turn on Bring Your Own AI and save a key before testing.";
             return;
         }
 
@@ -628,6 +647,13 @@ public partial class ChatFirstViewModel : ObservableObject
         {
             ByoTestStatus = ByoAiCore.HumanFault(ex.Message, key);
         }
+    }
+
+    [RelayCommand]
+    public void DeclineByoTest()
+    {
+        ByoTestConfirmOpen = false;
+        ByoTestStatus = "Cancelled. Nothing left this local Twin.";
     }
 
     [RelayCommand]
